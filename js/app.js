@@ -343,7 +343,8 @@
   function connect(err) {
     var cfg = Store.config() || { owner: 'mackenziefields', repo: 'shedonist-resource-data' };
     document.getElementById('topbar').hidden = true;
-    var keyUrl = 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('Shedonist Resource') +
+    var dn = new Date(), stampName = dn.getFullYear() + '-' + pad(dn.getMonth() + 1) + '-' + pad(dn.getDate()) + ' ' + pad(dn.getHours()) + pad(dn.getMinutes());
+    var keyUrl = 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('Shedonist Resource ' + stampName) + '&expires_in=none' +
       '&description=' + encodeURIComponent('Lets my Shedonist Resource site read and save data.json in my private data repo.') +
       '&target_name=' + encodeURIComponent(cfg.owner) + '&contents=write';
     app.innerHTML = '<div class="connect view">' + photo(PHOTOS.introA, '', 1200) + '<div class="form">' +
