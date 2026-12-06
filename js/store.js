@@ -54,6 +54,13 @@
     out.ledger = mergeList(remote.ledger, local.ledger, 'id').filter(function (l) { return !removed[l.id]; })
       .sort(function (x, y) { return x.when < y.when ? -1 : 1; });
     out.removed = Object.keys(removed);
+    if (remote.studio || local.studio) {
+      var rs = remote.studio || {}, ls = local.studio || {};
+      out.studio = out.studio || {};
+      ['skincare', 'recipes', 'exercises', 'measurements'].forEach(function (k) {
+        out.studio[k] = mergeList(rs[k], ls[k], 'id').filter(function (x) { return !removed[x.id]; });
+      });
+    }
     return out;
   }
 
@@ -179,6 +186,57 @@
         if (S.again) { S.again = false; S.queue(); }
       });
       return S.pushing;
+    },
+
+    /* ---------- files (uploads live in the private repo under files/) ---------- */
+    MAX_FILE: 25 * 1024 * 1024,
+    blobs: {},
+
+    uploadFile: function (path, file, message) {
+      var cfg = S.config();
+      if (file.size > S.MAX_FILE) return Promise.reject(new Error(file.name + ' is over 25 MB. Try a smaller copy.'));
+      return file.arrayBuffer().then(function (buf) {
+        var bytes = new Uint8Array(buf), bin = '';
+        for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        var body = JSON.stringify({ message: message || ('Upload ' + file.name), content: btoa(bin), branch: cfg.branch || 'main' });
+        var put = function (retry) {
+          return fetch(API + '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) + '/contents/' + path.split('/').map(encodeURIComponent).join('/'),
+            { method: 'PUT', headers: headers(cfg, { 'Content-Type': 'application/json' }), body: body })
+            .then(function (r) {
+              return r.json().catch(function () { return {}; }).then(function (b) {
+                if (r.status === 409 && retry) return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { return put(false); });
+                if (!r.ok) { var e = new Error(explain(r.status, b)); e.status = r.status; throw e; }
+                S.blobs[path] = URL.createObjectURL(file);
+                return { path: path, sha: b.content.sha, size: file.size, type: file.type || '', name: file.name };
+              });
+            });
+        };
+        return put(true);
+      });
+    },
+
+    fileUrl: function (path) {
+      if (S.blobs[path]) return Promise.resolve(S.blobs[path]);
+      var cfg = S.config(), url = API + '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + (cfg.branch || 'main');
+      var fromCache = ('caches' in window) ? caches.open('sr-files').then(function (c) { return c.match(path); }).catch(function () { return null; }) : Promise.resolve(null);
+      return fromCache.then(function (hit) {
+        if (hit) return hit.blob();
+        return fetch(url, { headers: headers(cfg, { 'Accept': 'application/vnd.github.raw+json' }) }).then(function (r) {
+          if (!r.ok) throw new Error('Couldn\'t open that file (' + r.status + ').');
+          return r.blob().then(function (b) {
+            if ('caches' in window) caches.open('sr-files').then(function (c) { c.put(path, new Response(b)); }).catch(function () {});
+            return b;
+          });
+        });
+      }).then(function (b) { S.blobs[path] = URL.createObjectURL(b); return S.blobs[path]; });
+    },
+
+    deleteFile: function (path, sha) {
+      var cfg = S.config();
+      if ('caches' in window) caches.open('sr-files').then(function (c) { c.delete(path); }).catch(function () {});
+      return fetch(API + '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) + '/contents/' + path.split('/').map(encodeURIComponent).join('/'),
+        { method: 'DELETE', headers: headers(cfg, { 'Content-Type': 'application/json' }), body: JSON.stringify({ message: 'Remove ' + path.split('/').pop(), sha: sha, branch: cfg.branch || 'main' }) })
+        .then(function (r) { if (!r.ok && r.status !== 404) throw new Error('Couldn\'t delete that file (' + r.status + ').'); });
     },
 
     download: function () {
