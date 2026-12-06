@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e1410">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Shedonist Resource — Personal Sovereignty.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Shedonist">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Shedonist Resource — Personal Sovereignty</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/jost-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/mrs-saint-delafield-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="topbar" id="topbar" hidden>
+    <nav class="nav nav-left" aria-label="Primary">
+      <a href="#/home" data-r="home">Home</a>
+      <a href="#/sim" data-r="sim">My Sim</a>
+      <a href="#/schools" data-r="schools">Schools</a>
+    </nav>
+    <a class="brand" href="#/home" aria-label="Shedonist Resource home">
+      <span class="brand-name">Shedonist Resource</span>
+      <span class="brand-sub"><i></i>Personal Sovereignty<i></i></span>
+    </a>
+    <nav class="nav nav-right" aria-label="More">
+      <a href="#/modules" data-r="modules">Modules</a>
+      <a href="#/plan" data-r="plan">Month by Month</a>
+      <a href="#/settings" data-r="settings" class="sync" id="syncdot" title="Sync status">Saved</a>
+    </nav>
+    <button class="menu" id="menubtn" type="button" aria-expanded="false" aria-controls="drawer">Menu</button>
+  </header>
+  <div class="drawer" id="drawer" hidden>
+    <a href="#/home">Home</a><a href="#/sim">My Sim</a><a href="#/schools">Schools</a>
+    <a href="#/modules">Modules</a><a href="#/plan">Month by Month</a><a href="#/settings">Settings &amp; Backup</a>
+  </div>
+
+  <main id="app" tabindex="-1"></main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
