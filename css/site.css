@@ -393,7 +393,7 @@ textarea.field:focus { border-color: var(--lily); }
 .band.espresso .textlink { color: #fff; }
 
 /* ---------- entry: the cover ---------- */
-.entry { position: fixed; inset: 0; z-index: 40; background: var(--blush); overflow-y: auto; animation: fade .6s; }
+.entry { position: fixed; inset: 0; z-index: 40; background: var(--blush); overflow-y: auto; overflow-x: hidden; animation: fade .6s; }
 .cover { width: var(--w); margin-inline: auto; min-height: 100%; position: relative; display: flex; flex-direction: column; justify-content: center; padding-block: 4vh 5vh; }
 .cover-t { position: relative; z-index: 1; font-size: clamp(70px, 15.2vw, 210px); letter-spacing: -.065em; line-height: .84; margin: 0; }
 .cover-t span { display: block; }
