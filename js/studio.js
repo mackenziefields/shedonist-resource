@@ -53,8 +53,8 @@
   SR.V.studio = function (key) {
     if (key && VIEWS[key]) return VIEWS[key]();
     var h = SR.hero({ photo: SR.PHOTOS.studio, title: SR.title('The', 'Studio'), l: 'Trackers', r: 'Beauty · Health & Vitality', short: true });
-    h += '<section class="band bone"><div class="wrap"><div class="thumbs four">' + SR.STUDIO.map(function (s) {
-      return SR.thumb({ href: '#/studio/' + s.key, photo: SR.PHOTOS[s.key === 'measurements' ? 'measure' : s.key], chip: s.school, title: s.name, cap: s.cap }); }).join('') + '</div></div></section>';
+    h += '<section class="band bone"><div class="wrap"><div class="thumbs four">' + SR.STUDIO.map(function (s, i) {
+      return SR.thumb({ href: '#/studio/' + s.key, photo: SR.PHOTOS[s.key === 'measurements' ? 'measure' : s.key], seed: i + 2, chip: s.school, title: s.name, cap: s.cap }); }).join('') + '</div></div></section>';
     return h + SR.footer();
   };
   var VIEWS = {};

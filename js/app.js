@@ -2,17 +2,20 @@
 (function () {
   'use strict';
 
-  /* ---------- photos (free to use, from Unsplash; swap any for your own) ---------- */
-  var U = function (id, w) { return 'https://images.unsplash.com/photo-' + id + '?auto=format&fit=crop&q=72&w=' + (w || 1800); };
-  var PHOTOS = {
-    entry: '1725809590844-409adc95db52', home: '1731763941642-5be9b905d36a', introA: '1617325721270-06dce2689456',
-    introB: '1771583802865-7b5e2ec47b54', month: '1768977652888-45fcedd3394a', sim: '1793539267098-43390cb7ba2e',
-    schools: '1610790953079-aca4bf5a04b0', modules: '1637623399155-e52846751250', plan: '1620763050148-af058ab2fff0',
-    settings: '1636400397470-104101d3f4f4', studio: '1620763050148-af058ab2fff0',
-    skincare: '1771583802865-7b5e2ec47b54', meals: '1790293840936-9a26d7cdfa9a', workouts: '1637623399155-e52846751250', measure: '1620763050148-af058ab2fff0'
+  /* ---------- art: the Femme Vitale cut-outs and illustrations, served from img/ ---------- */
+  var ART = {
+    lily: { src: 'img/lily.webp', kind: 'cut' }, pale: { src: 'img/pale.webp', kind: 'cut' }, mirror: { src: 'img/mirror.webp', kind: 'cut tall' },
+    coins: { src: 'img/coins.webp', kind: 'cut' }, key: { src: 'img/key.webp', kind: 'cut wide' }, cup: { src: 'img/cup.webp', kind: 'cut' },
+    glasses: { src: 'img/glasses.webp', kind: 'cut wide' }, moon: { src: 'img/moon.webp', kind: 'cut' }, envelope: { src: 'img/envelope.webp', kind: 'cut wide' },
+    pearls: { src: 'img/pearls.webp', kind: 'cut wide' }, figure: { src: 'img/figure.jpg', kind: 'pic' }, hat: { src: 'img/hat.jpg', kind: 'pic' }, two: { src: 'img/two.jpg', kind: 'pic' }
   };
-  var SCHOOL_PHOTOS = { 'SM 101': '1636400397470-104101d3f4f4', 'WF 101': '1589180176337-503fed4bcfe0', 'IE 101': '1648994517761-a35b826d5456',
-    'HL 101': '1774175927603-129481b459c6', 'IC 101': '1781604882547-7a6c70a18a8d', 'HV 101': '1790293840936-9a26d7cdfa9a', 'BP 101': '1588405748880-12d1d2a59f75' };
+  var U = function (k) { return (ART[k] || ART.lily).src; };
+  var PHOTOS = {
+    entry: 'lily', home: 'lily', introA: 'figure', sim: 'figure', schools: 'two', modules: 'envelope', plan: 'moon', settings: 'key',
+    studio: 'mirror', skincare: 'mirror', meals: 'cup', workouts: 'pale', measure: 'hat'
+  };
+  var SCHOOL_PHOTOS = { 'SM 101': 'mirror', 'WF 101': 'coins', 'IE 101': 'key', 'HL 101': 'cup', 'IC 101': 'glasses', 'HV 101': 'pale', 'BP 101': 'pearls' };
+  var TINT = { mirror: 'blush', coins: 'ink', key: 'butter', cup: 'petal', glasses: 'mist', pale: 'mint', pearls: 'wine', lily: 'blush', moon: 'ink', envelope: 'petal', hat: 'mist', figure: 'mist', two: 'mist' };
   var STUDIO = [
     { key: 'skincare', school: 'BP 101', name: 'Skincare Tracker', cap: 'Day and night routines, every product, and what is expiring.' },
     { key: 'meals', school: 'HV 101', name: 'Meal Planner', cap: 'Recipes, this week’s plan and a grocery list that builds itself.' },
@@ -20,7 +23,7 @@
     { key: 'measurements', school: 'HV 101', name: 'Measurements', cap: 'Progress photos with weight and measurements.' }
   ];
 
-  var SR = window.SR = { D: null, UI: { lib: 'all', libYear: '', edit: null }, V: {}, acts: {}, PHOTOS: PHOTOS, U: U, STUDIO: STUDIO };
+  var SR = window.SR = { D: null, UI: { lib: 'all', libYear: '', edit: null }, V: {}, acts: {}, PHOTOS: PHOTOS, ART: ART, U: U, STUDIO: STUDIO };
   var V = SR.V, UI = SR.UI;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -46,9 +49,15 @@
   function goalsDone(m) { return m.goals.filter(function (g) { return g.done; }).length; }
   function complete(m) { return m.goals.length > 0 && m.goals.every(function (g) { return g.done; }); }
   function schoolDone(code) { return modsOf(code).filter(complete).length; }
-  var schoolPhoto = SR.schoolPhoto = function (code) { var s = school(code); return s.photo || SCHOOL_PHOTOS[code] || PHOTOS.schools; };
+  var schoolPhoto = SR.schoolPhoto = function (code) { var s = school(code); return (s.photo && ART[s.photo]) ? s.photo : (SCHOOL_PHOTOS[code] || 'lily'); };
   function windowOf(m) { var c = realYM(); return c < m.month ? 'Upcoming' : (c > m.month ? 'Past' : 'Now'); }
-  var photo = SR.photo = function (id, cls, w, alt) { return '<div class="photo ' + (cls || '') + '"><img src="' + U(id, w) + '" alt="' + esc(alt || '') + '" loading="lazy"></div>'; };
+  var photo = SR.photo = function (id, cls, w, alt) { var a = ART[id] || ART.lily; return '<div class="photo ' + a.kind + ' ' + (cls || '') + '"><img src="' + a.src + '" alt="' + esc(alt || '') + '" loading="lazy"></div>'; };
+  /* a cut-out on a tinted tile; seed turns it a little differently each time */
+  var art = SR.art = function (id, seed, mark) {
+    var a = ART[id] || ART.lily, n = (seed || 0) * 37, rot = (n % 23) - 11, x = (n % 13) - 6;
+    return '<div class="art tint-' + (TINT[id] || 'petal') + ' ' + a.kind + '"><img src="' + a.src + '" alt="" loading="lazy" style="--r:' + rot + 'deg;--x:' + x + '%">' +
+      (mark ? '<span class="mark">' + mark + '</span>' : '') + '</div>';
+  };
   var prog = SR.prog = function (p, label, right) { return '<div class="prog"><i style="width:' + p + '%"></i></div><div class="prog-row"><span>' + esc(label || '') + '</span><span>' + (right != null ? right : p + '%') + '</span></div>'; };
   var toast = SR.toast = function (msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 3000); };
   function dots(m) {
@@ -63,23 +72,27 @@
     else { a = name; b = ''; }
     return [a, b];
   }
-  var title = SR.title = function (a, b, cls) { return '<h1 class="title ' + (cls || '') + '"><span class="t-caps">' + esc(a) + '</span>' + (b ? '<span class="t-dash">—</span><span class="t-script">' + esc(b) + '</span>' : '') + '</h1>'; };
-  function titleOf(name, cls, fallback) { var p = split(name); return title(p[0], p[1] || fallback || '', cls); }
+  var title = SR.title = function (a, b, cls) { return '<h1 class="title ' + (cls || '') + '"><span class="t-a">' + esc(a) + '</span>' + (b ? ' <span class="t-b">' + esc(b) + '</span>' : '') + '</h1>'; };
+  function titleOf(name, cls) { return title(name, '', cls); }
   SR.titleOf = titleOf;
   var hero = SR.hero = function (o) {
-    return '<section class="hero ' + (o.short ? 'short' : '') + '">' + photo(o.photo, 'shade', 2000) +
-      (o.l ? '<div class="corner l">' + o.l + '</div>' : '') + (o.r ? '<div class="corner r">' + o.r + '</div>' : '') +
-      '<div class="in">' + o.title + (o.lede ? '<p class="lede">' + o.lede + '</p>' : '') + (o.actions ? '<div class="actions">' + o.actions + '</div>' : '') + '</div></section>';
+    var a = ART[o.photo] || ART.lily, len = o.title.replace(/<[^>]+>/g, '').length;
+    var size = len > 30 ? 'xl-long' : len > 16 ? 'long' : '';
+    return '<section class="hero ' + (o.short ? 'short ' : '') + size + '"><div class="in rb">' +
+      (o.l ? '<div class="kick">' + o.l + '</div>' : '') + o.title +
+      '<div class="hero-copy">' + (o.lede ? '<p class="lede">' + o.lede + '</p>' : '') + (o.r ? '<p class="meta">' + o.r + '</p>' : '') +
+      (o.actions ? '<div class="actions">' + o.actions + '</div>' : '') + '</div>' +
+      '<img class="hero-art ' + a.kind + '" src="' + a.src + '" alt="">' + '</div></section>';
   };
   var thumb = SR.thumb = function (o) {
-    return '<a class="thumb ' + (o.cls || '') + '" href="' + o.href + '"><div class="thumb-img">' + (o.img || photo(o.photo, '', o.w || 800, o.title)) +
+    return '<a class="thumb ' + (o.cls || '') + '" href="' + o.href + '"><div class="thumb-img">' + (o.img || art(o.photo, o.seed, o.mark)) +
       (o.chip ? '<span class="chip-on">' + esc(o.chip) + '</span>' : '') + (o.badge ? '<span class="badge-on">' + o.badge + '</span>' : '') + '</div>' +
       '<div class="thumb-body">' + (o.meta ? '<div class="k">' + o.meta + '</div>' : '') + '<h3>' + esc(o.title) + '</h3>' + (o.cap ? '<p class="cap">' + esc(o.cap) + '</p>' : '') + (o.foot || '') + '</div></a>';
   };
   function modThumb(m, opts) {
     opts = opts || {};
-    var w = windowOf(m);
-    return thumb({ href: '#/module/' + m.id, photo: schoolPhoto(m.school), chip: opts.chip || m.school, cls: (w === 'Now' ? 'now' : '') + (complete(m) ? ' done' : ''),
+    var w = opts.plain ? '' : windowOf(m);
+    return thumb({ href: '#/module/' + m.id, photo: schoolPhoto(m.school), seed: m.num, mark: opts.plain ? '' : MONTHS[+m.month.slice(5) - 1] + ' ’' + m.month.slice(2, 4), chip: opts.chip || m.school, cls: (w === 'Now' ? 'now' : '') + (complete(m) ? ' done' : ''),
       meta: opts.meta || (ymLabel(m.month) + (m.mini ? ' · mini' : '')), title: opts.title || m.title, cap: opts.cap || m.aim,
       badge: complete(m) ? 'Complete ✦' : (w === 'Now' ? 'This month' : ''), foot: dots(m) });
   }
@@ -155,14 +168,14 @@
   /* ---------- shared blocks ---------- */
   var footer = SR.footer = function () {
     var g = D().settings['Graduation Date'] || '2031-04-30';
-    return '<footer class="foot"><div class="wrap grid2"><div>' + title("Let's", 'Indulge', 'sm') +
-      '<p class="mono" style="max-width:420px;margin-top:26px">' + esc(D().settings['Motto'] || '') + '</p></div>' +
-      '<div><div class="k">Lifetime Aspiration</div><p style="font-size:18px;margin:8px 0 24px">' + esc(D().settings['Lifetime Aspiration'] || '') + '</p>' +
-      '<div class="k">Graduation</div><p class="mono" style="margin:8px 0 24px">' + esc(ymLong(g.slice(0, 7))) + '</p>' +
-      '<a class="btn" href="#/settings">Settings &amp; Backup</a></div></div>' +
-      '<div class="wrap bottom"><span>Shedonist Resource · Personal Sovereignty</span><span>Your data: ' + esc((Store.config() || {}).repo || '') + ' (private) · Photos from Unsplash</span></div></footer>';
+    return '<footer class="foot"><div class="wrap"><div class="foot-grid"><div><p class="pull">Let’s indulge.</p><p class="sig">Personal Sovereignty</p>' +
+      (D().settings['Motto'] ? '<p class="mono" style="margin-top:18px">' + esc(D().settings['Motto']) + '</p>' : '') + '</div>' +
+      '<div><div class="k">Lifetime Aspiration</div><p class="foot-big">' + esc(D().settings['Lifetime Aspiration'] || '') + '</p>' +
+      '<div class="k">Graduation</div><p class="foot-big">' + esc(ymLong(g.slice(0, 7))) + '</p>' +
+      '<a class="txtb" href="#/settings">Settings &amp; Backup</a></div></div>' +
+      '<div class="bottom"><span>Shedonist Resource · Personal Sovereignty</span><span>Your data: ' + esc((Store.config() || {}).repo || '') + ' (private)</span></div></div></footer>';
   };
-  function studioThumb(s) { return thumb({ href: '#/studio/' + s.key, photo: PHOTOS[s.key === 'measurements' ? 'measure' : s.key], chip: s.school, title: s.name, cap: s.cap }); }
+  function studioThumb(s, i) { return thumb({ href: '#/studio/' + s.key, photo: PHOTOS[s.key === 'measurements' ? 'measure' : s.key], seed: (i || 0) + 2, chip: s.school, title: s.name, cap: s.cap }); }
 
   /* ---------- HOME ---------- */
   V.home = function () {
@@ -172,7 +185,7 @@
       lede: esc(info.season ? info.season + '. ' : '') + 'One module in every school. Finish four goals and the Demonstrate in each.',
       actions: '<a class="btn" href="#/plan">Month by Month</a>' });
     h += '<section class="band bone"><div class="wrap"><div class="rowtitle"><h2>This month</h2><span class="rule"></span><span class="tag">' + esc(info.label) + (info.mini ? ' · mini modules' : '') + '</span></div>' +
-      '<div class="thumbs">' + mods.map(function (m) { return modThumb(m, { meta: school(m.school).name }); }).join('') + '</div></div></section>';
+      '<div class="thumbs">' + mods.map(function (m) { return modThumb(m, { meta: school(m.school).name, plain: true }); }).join('') + '</div></div></section>';
     var next = []; mods.forEach(function (m) { var g = m.goals.filter(function (x) { return !x.done; })[0]; if (g) next.push({ m: m, g: g }); });
     if (next.length) h += '<section class="band bone2"><div class="wrap"><div class="rowtitle"><h2>Next up</h2><span class="rule"></span><span class="tag">One step in each school</span></div>' +
       '<div class="nextlist">' + next.map(function (x) {
@@ -180,7 +193,7 @@
       }).join('') + '</div></div></section>';
     h += '<section class="band ochre"><div class="wrap grid2"><div><div class="k"><span class="plumbob"></span>My Sim · ' + esc(D().settings['Name'] || '') + '</div>' +
       '<div class="points" style="margin-top:18px">' + balance() + '</div><div class="label">Aspiration points to spend</div>' + meterHtml() +
-      '<div style="margin-top:34px"><a class="btn cream" href="#/sim">Wants, Fears &amp; Rewards</a></div></div>' +
+      '<div style="margin-top:34px"><a class="btn" href="#/sim">Wants, Fears &amp; Rewards</a></div></div>' +
       '<div><div class="rowtitle"><h3>Today\'s wants</h3><span class="rule"></span></div>' + wfrList('Want', true) + '</div></div></section>';
     h += '<section class="band bone"><div class="wrap grid2"><div>' + title('Daily', 'Needs', 'sm') +
       '<p class="mono" style="max-width:380px;margin-top:28px">One quick check-in a day. Score each need from 1 (empty) to 10 (full).</p></div><div>' + needsForm() + '</div></div></section>';
@@ -221,7 +234,7 @@
     var total = D().modules.length, done = D().modules.filter(complete).length, m = meter();
     var h = hero({ photo: PHOTOS.sim, title: title('My', 'Sim'), l: 'Personal Sovereignty', r: 'Aspiration · Wants · Fears<br>Rewards · Needs',
       lede: 'Goals and Wants earn Aspiration points. Fears drain the meter. Spend points on Rewards.' });
-    h += '<section class="band ochre"><div class="wrap grid2"><div><div class="k">✦ Lifetime Aspiration</div><h2 class="caps" style="font-size:clamp(24px,3vw,40px);margin:18px 0 22px;letter-spacing:.2em">' + esc(D().settings['Lifetime Aspiration'] || '') + '</h2>' +
+    h += '<section class="band ochre"><div class="wrap grid2"><div><div class="k">✦ Lifetime Aspiration</div><h2 class="asp">' + esc(D().settings['Lifetime Aspiration'] || '') + '</h2>' +
       '<p class="mono muted" style="max-width:480px">' + esc(D().settings['Lifetime Aspiration (details)'] || '') + '</p>' + prog(Math.round(100 * done / total), done + ' of ' + total + ' modules complete') +
       '<ul class="mods">' + D().schools.map(function (s) { return '<li>' + esc(s.code) + ' · ' + schoolDone(s.code) + '/53</li>'; }).join('') + '</ul></div>' +
       '<div><div class="k"><span class="plumbob"></span>' + esc(D().settings['Name'] || '') + '</div><div class="points" style="margin-top:16px">' + balance() + '</div><div class="label">Points to spend on Rewards</div>' + meterHtml() +
@@ -239,7 +252,7 @@
       '<div><div class="rowtitle"><h3>Needs history</h3><span class="rule"></span></div>' + (lastNeeds.length ? '<div style="overflow-x:auto"><table class="hist"><thead><tr><th>Date</th>' +
         D().needNames.map(function (n) { return '<th>' + esc(n.slice(0, 4)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         lastNeeds.map(function (r) { return '<tr><td style="white-space:nowrap">' + esc(r.date.slice(5)) + '</td>' + D().needNames.map(function (n) {
-          var v = r.values[n] || 0; return '<td style="color:' + (v >= 7 ? '#b8d7a7' : v >= 4 ? '#e6c77c' : '#e8a6a0') + '">' + v + '</td>'; }).join('') + '</tr>'; }).join('') +
+          var v = r.values[n] || 0; return '<td class="nv ' + nCls(v) + '">' + v + '</td>'; }).join('') + '</tr>'; }).join('') +
         '</tbody></table></div>' : '<p class="mono muted">No check-ins yet.</p>') + '</div></div></section>';
     return h + footer();
   };
@@ -250,7 +263,7 @@
     var h = hero({ photo: PHOTOS.schools, title: title('Seven', 'Schools'), l: 'My Courses', r: '53 modules each<br>Dec 2026 — Apr 2031', short: true });
     h += '<section class="band bone"><div class="wrap"><div class="thumbs">' + D().schools.map(function (s) {
       var cur = modAt(s.code, ym);
-      return thumb({ href: '#/school/' + encodeURIComponent(s.code), photo: schoolPhoto(s.code), chip: s.code, title: s.name, w: 900,
+      return thumb({ href: '#/school/' + encodeURIComponent(s.code), photo: schoolPhoto(s.code), seed: 3, mark: esc(s.code.split(' ')[0]), chip: s.code, title: s.name,
         meta: cur ? 'Now · ' + esc(cur.arc) : '', cap: s.about.split('. ')[0] + '.',
         foot: prog(Math.round(100 * schoolDone(s.code) / 53), schoolDone(s.code) + ' of 53 modules', '') });
     }).join('') + '</div></div></section>';
@@ -358,7 +371,7 @@
       '<div class="modnav">' + (prev ? '<a href="#/module/' + prev.id + '">← ' + esc(ymLabel(prev.month)) + '<b>' + esc(prev.title) + '</b></a>' : '<span></span>') +
       (next ? '<a href="#/module/' + next.id + '" style="text-align:right">' + esc(ymLabel(next.month)) + ' →<b>' + esc(next.title) + '</b></a>' : '') + '</div></div></div></section>';
     h += '<section class="band bone2"><div class="wrap"><div class="rowtitle"><h3>Also this month</h3><span class="rule"></span><span class="tag">' + esc(ymLabel(m.month)) + '</span></div><div class="thumbs">' +
-      monthMods(m.month).filter(function (x) { return x.id !== m.id; }).map(function (x) { return modThumb(x, { meta: school(x.school).name }); }).join('') + '</div></div></section>';
+      monthMods(m.month).filter(function (x) { return x.id !== m.id; }).map(function (x) { return modThumb(x, { meta: school(x.school).name, plain: true }); }).join('') + '</div></div></section>';
     return h + footer();
   };
 
@@ -384,7 +397,7 @@
     var lastY = '';
     D().months.forEach(function (mi) {
       var y = mi.month.slice(0, 4);
-      if (y !== lastY) { h += '<div class="yearhead"><span class="caps" style="font-size:clamp(28px,4vw,52px)">' + y + '</span></div>'; lastY = y; }
+      if (y !== lastY) { h += '<div class="yearhead"><span class="year">' + y + '</span></div>'; lastY = y; }
       var mods = monthMods(mi.month), doneN = mods.filter(complete).length;
       h += '<div class="mrow ' + (mi.month === ym ? 'cur' : mi.month < realYM() ? 'past' : '') + '" id="m-' + mi.month + '"><div class="mrow-h"><b>' + esc(mi.label) + '</b><span class="label">' + doneN + ' of 7' + (mi.mini ? ' · mini' : '') + '</span>' +
         (mi.season ? '<span class="label muted">' + esc(mi.season) + '</span>' : '') + '</div><div class="mrow-c">' +
@@ -415,15 +428,14 @@
     document.body.style.overflow = 'hidden';
     var el = document.createElement('div');
     el.className = 'entry';
-    el.innerHTML = '<div class="bg"></div><div class="corner l">Personal Sovereignty</div><div class="corner r">Est. 2026 — 2031</div>' +
-      '<div class="stage"><div class="photo portrait"><img src="' + U(PHOTOS.entry, 900) + '" alt=""></div>' +
-      '<div class="word"><div class="caps">Shedonist<span class="dots"><i>.</i><i>.</i><i>.</i></span></div><span class="script">Resource</span></div>' +
-      '<div class="sub"><i></i>Personal Sovereignty<i></i></div>' +
-      '<button class="indulge" id="indulge" type="button">Indulge <span class="heart">&lt;3</span></button></div>';
+    el.innerHTML = '<div class="in cover"><h1 class="cover-t"><span>Shedonist</span><span>Resource</span></h1>' +
+      '<img class="cover-art" src="img/lily.webp" alt="">' +
+      '<div class="cover-foot"><div><p class="sig">Personal Sovereignty</p><p class="mono">A private curriculum, December 2026 to April 2031. Seven schools, one module in each, every month.</p></div>' +
+      '<button class="btn" id="indulge" type="button">Indulge <span class="heart">&lt;3</span></button></div></div>';
     document.body.appendChild(el);
     document.getElementById('indulge').addEventListener('click', function () {
       el.classList.add('leaving');
-      setTimeout(function () { el.remove(); document.body.style.overflow = ''; start(); }, 850);
+      setTimeout(function () { el.remove(); document.body.style.overflow = ''; start(); }, 700);
     });
   }
 
@@ -434,7 +446,7 @@
     var keyUrl = 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('Shedonist Resource ' + stampName) + '&expires_in=none' +
       '&description=' + encodeURIComponent('Lets my Shedonist Resource site read and save my private data repo.') +
       '&target_name=' + encodeURIComponent(cfg.owner) + '&contents=write';
-    app.innerHTML = '<div class="connect view">' + photo(PHOTOS.introA, '', 1200) + '<div class="form">' +
+    app.innerHTML = '<div class="connect view"><div class="photo pic"><img src="img/figure.jpg" alt=""></div><div class="form">' +
       '<div class="k">One-time setup on this device</div>' + title('Connect', 'Privately', 'sm') +
       '<p class="mono" style="margin-top:26px">Your curriculum and progress live in a private GitHub repo. Paste a key so this device can open and save them. The key stays in this browser only.</p>' +
       '<ol><li><a href="' + keyUrl + '" target="_blank" rel="noopener">Make a key on GitHub ↗</a>. Under <b>Repository access</b> choose <b>Only select repositories</b> and pick <b>' + esc(cfg.repo) + '</b>. Leave <b>Contents: Read and write</b> on.</li>' +
