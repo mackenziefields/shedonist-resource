@@ -53,6 +53,8 @@
     out.needs = mergeList(remote.needs, local.needs, 'date').sort(function (x, y) { return x.date < y.date ? -1 : 1; });
     out.ledger = mergeList(remote.ledger, local.ledger, 'id').filter(function (l) { return !removed[l.id]; })
       .sort(function (x, y) { return x.when < y.when ? -1 : 1; });
+    out.drive = mergeList(remote.drive, local.drive, 'id').filter(function (x) { return !removed[x.id]; });
+    out.folders = mergeList(remote.folders, local.folders, 'id').filter(function (x) { return !removed[x.id]; });
     out.removed = Object.keys(removed);
     if (remote.studio || local.studio) {
       var rs = remote.studio || {}, ls = local.studio || {};

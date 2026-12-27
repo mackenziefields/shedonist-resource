@@ -40,22 +40,22 @@
   }
   function tag(t, cls) { return '<span class="stag ' + (cls || '') + '">' + esc(t) + '</span>'; }
   function header(key, scriptWord, capsWord, left, right) {
-    var ph = SR.PHOTOS[key === 'measurements' ? 'measure' : key];
-    return SR.hero({ photo: ph, title: SR.title(capsWord, scriptWord), l: left, r: right, short: true });
+    var t = SR.STUDIO.filter(function (x) { return x.key === key; })[0] || { name: capsWord + ' ' + scriptWord };
+    SR.crumbs([['Studio', '#/studio'], [t.name]]);
+    return SR.head({ kicker: esc(left) + ' · ' + String(right).replace(/<br>/g, ' · '), title: esc(capsWord + ' ' + scriptWord) });
   }
   function sideNav(active, schoolCode) {
     return '<aside class="studio-side"><div class="k">Studio</div>' + SR.STUDIO.map(function (s) {
       return '<a class="' + (s.key === active ? 'on' : '') + '" href="#/studio/' + s.key + '">' + esc(s.name) + '<span>' + esc(s.school) + '</span></a>'; }).join('') +
-      (schoolCode ? '<a class="back" href="#/school/' + encodeURIComponent(schoolCode) + '">← ' + esc(schoolCode) + ' school page</a>' : '') + '</aside>';
+      (schoolCode ? '<a class="back" href="#/school/' + encodeURIComponent(schoolCode) + '">' + SR.icon('left') + ' ' + esc(SR.school(schoolCode).name) + '</a>' : '') + '</aside>';
   }
 
   /* ---------- Studio index ---------- */
   SR.V.studio = function (key) {
     if (key && VIEWS[key]) return VIEWS[key]();
-    var h = SR.hero({ photo: SR.PHOTOS.studio, title: SR.title('The', 'Studio'), l: 'Trackers', r: 'Beauty · Health & Vitality', short: true });
-    h += '<section class="band bone"><div class="wrap"><div class="thumbs four">' + SR.STUDIO.map(function (s, i) {
-      return SR.thumb({ href: '#/studio/' + s.key, photo: SR.PHOTOS[s.key === 'measurements' ? 'measure' : s.key], seed: i + 2, chip: s.school, title: s.name, cap: s.cap }); }).join('') + '</div></div></section>';
-    return h + SR.footer();
+    SR.crumbs([['Studio']]);
+    return SR.head({ kicker: 'Trackers and planners that stay with you after their modules end', title: 'Studio' }) +
+      '<div class="mgrid">' + SR.STUDIO.map(function (s, i) { return SR.studioCard(s, i); }).join('') + '</div>';
   };
   var VIEWS = {};
 
@@ -74,7 +74,7 @@
         extra: '<select class="mini" data-sset="skincare:' + p.id + ':status">' + ['In use', 'Backup', 'Finished'].map(function (s) { return '<option' + (s === p.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' });
     };
     var h = header('skincare', 'Tracker', 'Skincare', 'Beauty & Personal Presentation', active.length + ' in use<br>' + expiring.length + ' expiring soon');
-    h += '<section class="band bone"><div class="wrap studio-layout">' + sideNav('skincare', 'BP 101') + '<div>';
+    h += '<div class="studio-layout">' + sideNav('skincare', 'BP 101') + '<div>';
     h += '<div class="tabs">' + [['routine', 'Routines'], ['all', 'All products'], ['expiring', 'Expiring']].map(function (t) { return '<button class="' + (tab === t[0] ? 'on' : '') + '" data-act="sktab" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (tab === 'routine') {
       h += '<div class="rowtitle"><h3>☀ Day routine</h3><span class="rule"></span><span class="tag">' + day.length + '</span></div><div class="sgrid">' + (day.map(pc).join('') || '<p class="mono muted">Add products below.</p>') + '</div>';
@@ -93,7 +93,7 @@
       '<label>Photo<input class="field" type="file" accept="image/*" id="sk-photo"></label>' +
       '<label class="wide">Notes<input class="field" id="sk-notes" placeholder="How you use it, how your skin reacts…"></label></div>' +
       '<div style="margin-top:18px"><button class="btn" data-act="addproduct">Add product</button></div></div>';
-    return h + '</div></div></section>' + SR.footer();
+    return h + '</div></div>';
   };
   A.sktab = function (b) { UI.skTab = b.getAttribute('data-t'); SR.render(true); };
   A.addproduct = function () {
@@ -108,7 +108,7 @@
     var groceries = {}, gOrder = [];
     DAYS.forEach(function (d) { (st.week[d] || []).forEach(function (id) { var r = byId[id]; if (!r) return; (r.ingredients || []).forEach(function (ing) { var k = ing.trim(); var key = k.toLowerCase(); if (!k) return; if (!groceries[key]) { groceries[key] = k; gOrder.push(key); } }); }); });
     var h = header('meals', 'Planner', 'Meal', 'Health & Vitality', recipes.length + ' recipes');
-    h += '<section class="band bone"><div class="wrap studio-layout">' + sideNav('meals', 'HV 101') + '<div>';
+    h += '<div class="studio-layout">' + sideNav('meals', 'HV 101') + '<div>';
     h += '<div class="rowtitle"><h3>This week</h3><span class="rule"></span><button class="textlink" data-act="clearweek">Clear week plan</button></div><div class="week">' +
       DAYS.map(function (d) {
         return '<div class="day"><div class="day-h">' + d + '</div>' + (st.week[d] || []).map(function (id, i) {
@@ -130,7 +130,7 @@
       '<label>Photo<input class="field" type="file" accept="image/*" id="rc-photo"></label>' +
       '<label class="wide">Ingredients (one per line)<textarea class="field" id="rc-ing" rows="5"></textarea></label></div>' +
       '<div style="margin-top:18px"><button class="btn" data-act="addrecipe">Add recipe</button></div></div>';
-    return h + '</div></div></section>' + SR.footer();
+    return h + '</div></div>';
   };
   A.addrecipe = function () {
     var name = val('rc-name'); if (!name) return SR.toast('Give the recipe a name');
@@ -145,7 +145,7 @@
   VIEWS.workouts = function () {
     var st = S(), g = UI.wGroup || '', ex = st.exercises;
     var h = header('workouts', 'Database', 'Workout', 'Health & Vitality', ex.length + ' exercises');
-    h += '<section class="band bone"><div class="wrap studio-layout">' + sideNav('workouts', 'HV 101') + '<div>';
+    h += '<div class="studio-layout">' + sideNav('workouts', 'HV 101') + '<div>';
     h += '<div class="rowtitle"><h3>Muscle groups</h3><span class="rule"></span>' + (g ? '<button class="textlink" data-act="wgroup" data-g="">show all</button>' : '') + '</div><div class="ggrid">' +
       GROUPS.map(function (name) {
         var list = ex.filter(function (e) { return e.group === name; }), cover = list.filter(function (e) { return e.photo; })[0];
@@ -161,7 +161,7 @@
       '<label>Photo<input class="field" type="file" accept="image/*" id="ex-photo"></label>' +
       '<label class="wide">Notes<input class="field" id="ex-notes" placeholder="Form cues, weight, video link…"></label></div>' +
       '<div style="margin-top:18px"><button class="btn" data-act="addexercise">Add exercise</button></div></div>';
-    return h + '</div></div></section>' + SR.footer();
+    return h + '</div></div>';
   };
   A.wgroup = function (b) { UI.wGroup = b.getAttribute('data-g'); SR.render(true); };
   A.addexercise = function () {
@@ -176,7 +176,7 @@
     var st = S(), u = st.units, list = st.measurements.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
     var first = list[list.length - 1], last = list[0];
     var h = header('measurements', 'Tracker', 'Progress', 'Health & Vitality', list.length + ' records');
-    h += '<section class="band bone"><div class="wrap studio-layout">' + sideNav('measurements', 'HV 101') + '<div>';
+    h += '<div class="studio-layout">' + sideNav('measurements', 'HV 101') + '<div>';
     if (first && last && first !== last) h += '<div class="deltas">' + FIELDS.map(function (f) {
       var a = parseFloat(first[f[0]]), b = parseFloat(last[f[0]]); if (isNaN(a) || isNaN(b)) return '';
       var d = Math.round((b - a) * 10) / 10; return '<div><div class="k">' + f[1] + '</div><div class="dv">' + (d > 0 ? '+' : '') + d + ' <small>' + (f[0] === 'weight' ? u.weight : u.length) + '</small></div></div>';
@@ -193,7 +193,7 @@
       '<label>Photo<input class="field" type="file" accept="image/*" id="ms-photo"></label>' +
       '<label class="wide">Notes<input class="field" id="ms-notes" placeholder="How you feel, what changed…"></label></div>' +
       '<div style="margin-top:18px"><button class="btn" data-act="addmeasure">Save record</button></div></div>';
-    return h + '</div></div></section>' + SR.footer();
+    return h + '</div></div>';
   };
   A.addmeasure = function () {
     var item = { id: uid('m'), date: val('ms-date') || SR.today(), notes: val('ms-notes'), photo: null, t: Date.now() };
