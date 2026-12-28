@@ -78,13 +78,29 @@
     if (m.month < realYM()) return { key: 'open', label: 'Not started' };
     return { key: 'later', label: 'Upcoming' };
   };
-  var goalLabel = SR.goalLabel = function (m, g) { return g.kind === 'demo' ? 'Demonstrate' : 'Goal ' + (m.goals.filter(function (x) { return x.kind === 'goal'; }).indexOf(g) + 1); };
-  /* due dates: goals by week (7th, 14th, 21st, 28th), Demonstrate on the last day, unless rescheduled */
+  /* a course (one month) has four weekly modules: W1 days 1–7, W2 8–14, W3 15–21, W4 22 to the end */
+  var weekOf = SR.weekOf = function (m, g) { var w = null; (m.weeks || []).some(function (x) { if (x.assignments.indexOf(g) >= 0) { w = x; return true; } }); return w; };
+  var weekRange = SR.weekRange = function (ym, n) { var a = 7 * (n - 1) + 1, b = n < 4 ? 7 * n : lastDay(ym); return [ym + '-' + pad(a), ym + '-' + pad(b)]; };
+  var weekNow = SR.weekNow = function (ym) { var t = today(); if (t.slice(0, 7) !== ym) return t < ym ? 1 : 4; return Math.min(4, Math.floor((+t.slice(8) - 1) / 7) + 1); };
+  var weekLabel = SR.weekLabel = function (ym, n) { var r = weekRange(ym, n); return MONTHS[+ym.slice(5) - 1] + ' ' + (+r[0].slice(8)) + '–' + (+r[1].slice(8)); };
+  var goalLabel = SR.goalLabel = function (m, g) {
+    if (g.title) return g.title;
+    if (g.kind === 'demo') return 'Demonstrate';
+    return 'Goal ' + (m.goals.filter(function (x) { return x.kind === 'goal' && !x.title; }).indexOf(g) + 1);
+  };
+  /* due dates: the last day of the assignment's week (so the old goals keep the 7th, 14th and 21st), unless rescheduled */
   var dueOf = SR.dueOf = function (m, g) {
     if (g.due) return g.due;
-    if (g.kind === 'demo') return m.month + '-' + pad(lastDay(m.month));
-    var i = m.goals.filter(function (x) { return x.kind === 'goal'; }).indexOf(g);
-    return m.month + '-' + pad(Math.min(28, 7 * (i + 1)));
+    var w = weekOf(m, g);
+    return weekRange(m.month, w ? w.n : 4)[1];
+  };
+  /* where an assignment stands: done, open, late, or catch-up (it arrived after its planned week ended, so it is never called overdue) */
+  var lateness = SR.lateness = function (m, g) {
+    if (g.done) return 'done';
+    var due = dueOf(m, g);
+    if (due >= today()) return 'open';
+    if (!g.due && g.added && g.added > due) return 'catchup';
+    return 'late';
   };
   /* every assignment, optionally filtered */
   var assignments = SR.assignments = function (filter) {
@@ -110,7 +126,7 @@
   };
   SR.meterHtml = function () { var m = meter(), s = ''; for (var i = 0; i < 10; i++) s += '<i class="' + (i < m.segs ? 'on' : '') + '"></i>'; return '<div class="meter lvl-' + m.level + '">' + s + '</div><div class="meter-l">Meter · ' + m.level + ' · ' + (m.net >= 0 ? '+' : '') + m.net + ' this week</div>'; };
   SR.timesOf = function (name) { return D().ledger.filter(function (l) { return l.item === name; }).length; };
-  SR.monthPoints = function (ym) { return D().ledger.filter(function (l) { return (l.type === 'Goal' || l.type === 'Demonstrate') && String(l.when).slice(0, 7) === ym; }).reduce(function (a, l) { return a + l.points; }, 0); };
+  SR.monthPoints = function (ym) { return D().ledger.filter(function (l) { return (l.type === 'Goal' || l.type === 'Demonstrate' || l.type === 'Assignment') && String(l.when).slice(0, 7) === ym; }).reduce(function (a, l) { return a + l.points; }, 0); };
 
   /* ---------- icons (simple line drawings) ---------- */
   var P = {
@@ -147,6 +163,9 @@
     open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><path d="M7 14h10v7H7z"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+    ledger: '<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M6 3v18M9.5 8h5M9.5 12h5M9.5 16h3"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>', leaf: '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/>',
+    bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', arrowNext: '<path d="M5 12h12M13 7l5 5-5 5"/>',
     sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
     layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
     image2: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-4 4 3 3-2 6 4"/>'
@@ -200,8 +219,9 @@
   A.setview = function (b) { pref('view.' + b.getAttribute('data-k'), b.getAttribute('data-v')); render(true); };
   SR.crumbs = function (list) { UI.crumbs = list; };
   SR.schoolHref = function (code, tab) { return '#/school/' + encodeURIComponent(code) + (tab ? '/' + tab : ''); };
-  SR.modHref = function (m, tab) { return '#/module/' + m.id + (tab ? '/' + tab : ''); };
-  SR.goalHref = function (m, g) { return '#/module/' + m.id + '/a/' + g.id; };
+  SR.modHref = function (m, tab) { return '#/course/' + m.id + (tab ? '/' + tab : ''); };
+  SR.weekHref = function (m, n) { return '#/course/' + m.id + '/w/' + n; };
+  SR.goalHref = function (m, g) { return '#/course/' + m.id + '/a/' + g.id; };
 
   /* ---------- modal ---------- */
   SR.modal = function (title, body, o) {
@@ -242,7 +262,7 @@
   function safeName(n) { return n.replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'file'; }
   SR.filesPath = function (parts, name) { return 'files/' + parts.join('/') + '/' + Date.now().toString(36) + '-' + safeName(name); };
   SR.fileMeta = function (r, name) { return { id: uid('f'), name: name, path: r.path, sha: r.sha, size: r.size, type: r.type, added: stamp(), t: Date.now() }; };
-  var findGoal = SR.findGoal = function (id) { var r = null; D().modules.some(function (m) { return m.goals.some(function (g) { if (g.id === id) { r = { goal: g, mod: m }; return true; } }); }); return r; };
+  var findGoal = SR.findGoal = function (id) { var r = null; D().modules.some(function (m) { return m.goals.some(function (g) { if (g.id === id) { r = { goal: g, mod: m, week: weekOf(m, g) }; return true; } }); }); return r; };
   var folderById = SR.folderById = function (id) { return (D().folders || []).filter(function (f) { return f.id === id; })[0]; };
   /* what a custom folder ultimately sits in: 'root', 's:CODE' or 'm:ID' */
   var folderBase = SR.folderBase = function (id) { var f = folderById(id), n = 0; while (f && f.parent && f.parent.indexOf('fo') === 0 && n++ < 30) f = folderById(f.parent); return f ? f.parent : 'root'; };
@@ -307,31 +327,37 @@
     D().ledger.push(e);
   };
 
-  /* ---------- safe upgrade of older data (adds fields, changes nothing that exists) ---------- */
+  /* ---------- safe upgrade of older data (adds fields, changes nothing that exists) ----------
+   * Version 3 stores courses → weeks → assignments. For convenience the app also sees
+   * d.modules (= the courses) and course.goals (= every assignment in its four weeks, in order).
+   * Those two are views only: they are never saved. */
   function migrate(d) {
-    d.drive = d.drive || []; d.folders = d.folders || [];
-    d.prefs = d.prefs || {}; d.prefs.dash = d.prefs.dash || {};
-    d.modules.forEach(function (m) {
-      ['files', 'media', 'links', 'readings', 'ideas', 'pace', 'goals'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
-      if (!Array.isArray(m.objectives)) m.objectives = [];
-      if (!m.readDone || typeof m.readDone !== 'object') m.readDone = {};
-      m.goals.forEach(function (g) { if (!Array.isArray(g.files)) g.files = []; });
+    window.SRSchema.upgrade(d);
+    Object.defineProperty(d, 'modules', { configurable: true, enumerable: false, get: function () { return d.courses; } });
+    d.courses.forEach(function (c) {
+      Object.defineProperty(c, 'goals', { configurable: true, enumerable: false, get: function () { var out = []; c.weeks.forEach(function (w) { out = out.concat(w.assignments); }); return out; } });
     });
     return d;
   }
+  SR.migrate = migrate;
+  Store.onReplace = function (data) {
+    SR.D = migrate(data);
+    var a = document.activeElement;
+    if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) render(true);
+  };
 
   /* ---------- the shell: sidebar + top bar ---------- */
   var NAV = [
-    ['home', 'Dashboard', 'home', '#/home'], ['schools', 'My Schools', 'school', '#/schools'], ['calendar', 'Calendar', 'calendar', '#/calendar'],
-    ['drive', 'My Drive', 'drive', '#/drive'], ['library', 'Module Library', 'library', '#/library'], ['sim', 'My Sim', 'sim', '#/sim'],
+    ['home', 'Dashboard', 'home', '#/home'], ['schools', 'My Schools', 'school', '#/schools'], ['harada', 'Harada Protocol', 'target', '#/harada'], ['calendar', 'Calendar', 'calendar', '#/calendar'],
+    ['ledger', 'Sovereignty Ledger', 'ledger', '#/ledger'], ['drive', 'My Drive', 'drive', '#/drive'], ['library', 'Course Library', 'library', '#/library'], ['sim', 'My Sim', 'sim', '#/sim'],
     ['studio', 'Studio', 'studio', '#/studio'], ['settings', 'Settings', 'settings', '#/settings']
   ];
   function sidebar(v, arg) {
-    var openSchools = UI.schoolsOpen != null ? UI.schoolsOpen : (v === 'school' || v === 'module' || v === 'schools' || v === 'home');
-    var curCode = v === 'school' ? arg[0] : (v === 'module' && mod(arg[0]) ? mod(arg[0]).school : '');
+    var openSchools = UI.schoolsOpen != null ? UI.schoolsOpen : (v === 'school' || v === 'course' || v === 'schools' || v === 'home');
+    var curCode = v === 'school' ? arg[0] : (v === 'course' && mod(arg[0]) ? mod(arg[0]).school : '');
     var h = '<a class="brand" href="#/home"><span class="brand-n">Shedonist Resource</span><span class="brand-m" aria-hidden="true">S</span></a><nav class="snav" aria-label="Main">';
     NAV.forEach(function (n) {
-      var on = n[0] === v || (n[0] === 'schools' && (v === 'school' || v === 'module'));
+      var on = n[0] === v || (n[0] === 'schools' && (v === 'school' || v === 'course'));
       h += '<div class="sitem' + (on ? ' on' : '') + '"><a href="' + n[3] + '" title="' + n[1] + '">' + icon(n[2]) + '<span>' + n[1] + '</span></a>' +
         (n[0] === 'schools' ? '<button class="sexp" data-act="toggleschools" aria-expanded="' + openSchools + '" title="Show schools">' + icon(openSchools ? 'up' : 'down') + '</button>' : '') + '</div>';
       if (n[0] === 'schools' && openSchools) {
@@ -358,7 +384,7 @@
     }).join('<span class="sep">/</span>');
     return '<button class="iconbtn only-m" data-act="openside" title="Menu">' + icon('menu') + '</button>' +
       '<div class="crumbs">' + crumbs + '</div>' +
-      '<div class="tsearch"><label class="sbox">' + icon('search') + '<input id="gsearch" type="search" placeholder="Search modules, files…" autocomplete="off" aria-label="Search"><kbd>/</kbd></label><div class="sres" id="sres" hidden></div></div>' +
+      '<div class="tsearch"><label class="sbox">' + icon('search') + '<input id="gsearch" type="search" placeholder="Search courses, assignments, files…" autocomplete="off" aria-label="Search"><kbd>/</kbd></label><div class="sres" id="sres" hidden></div></div>' +
       '<div class="tmonth" title="Selected curriculum month"><button class="iconbtn" data-act="month" data-d="-1"' + (i <= 0 ? ' disabled' : '') + ' title="Previous month">' + icon('left') + '</button>' +
       '<select id="monthpick" aria-label="Curriculum month">' + M.map(function (x) { return '<option value="' + x.month + '"' + (x.month === ym ? ' selected' : '') + '>' + esc(ymLabel(x.month)) + (x.month === curYM() && x.month !== ym ? ' (now)' : '') + '</option>'; }).join('') + '</select>' +
       '<button class="iconbtn" data-act="month" data-d="1"' + (i >= M.length - 1 ? ' disabled' : '') + ' title="Next month">' + icon('right') + '</button></div>' +
@@ -390,18 +416,24 @@
     q = q.toLowerCase().trim(); if (q.length < 2) return null;
     var hit = function (s) { return String(s || '').toLowerCase().indexOf(q) >= 0; };
     var schools = D().schools.filter(function (s) { return hit(s.name) || hit(s.code); });
-    var mods = D().modules.filter(function (m) { return hit(m.title) || hit(m.aim) || hit(m.arc) || hit(ymLong(m.month)); }).slice(0, 8);
-    var tasks = assignments(function (a) { return hit(a.g.text); }).slice(0, 5);
+    var mods = D().modules.filter(function (m) { return hit(m.title) || hit(m.subtitle) || hit(m.aim) || hit(m.arc) || hit(ymLong(m.month)); }).slice(0, 8);
+    var weeks = []; D().courses.forEach(function (c) { c.weeks.forEach(function (w) { if (hit(w.title) || hit(w.summary)) weeks.push({ c: c, w: w }); }); });
+    var tasks = assignments(function (a) { return hit(a.g.text) || hit(a.g.title) || hit(a.g.purpose) || (a.g.harada || []).some(hit); }).slice(0, 6);
+    var acts = ((D().harada || {}).actions || []).filter(function (a) { return hit(a.id) || hit(a.title); }).slice(0, 5);
+    var sov = (D().sovereignty || []).filter(function (e) { return hit(e.title) || hit(e.desc) || hit(e.reflection); }).slice(0, 4);
     var files = SR.allFiles ? SR.allFiles().filter(function (x) { return hit(x.f.name); }).slice(0, 6) : [];
-    return { schools: schools, mods: mods, tasks: tasks, files: files };
+    return { schools: schools, mods: mods, weeks: weeks.slice(0, 5), tasks: tasks, acts: acts, sov: sov, files: files };
   }
   function drawSearch(q) {
     var box = document.getElementById('sres'), r = searchAll(q);
     if (!r) { box.hidden = true; return; }
     var g = function (t, items) { return items.length ? '<div class="sg"><div class="sg-h">' + t + '</div>' + items.join('') + '</div>' : ''; };
     var html = g('Schools', r.schools.map(function (s) { return '<a href="' + SR.schoolHref(s.code) + '">' + icon('school') + '<span>' + esc(s.name) + '<small>' + esc(s.code) + '</small></span></a>'; })) +
-      g('Modules', r.mods.map(function (m) { return '<a href="' + SR.modHref(m) + '">' + icon('book') + '<span>' + esc(m.title) + '<small>' + esc(short(m.school)) + ' · ' + esc(ymLabel(m.month)) + '</small></span></a>'; })) +
-      g('Assignments', r.tasks.map(function (a) { return '<a href="' + SR.goalHref(a.m, a.g) + '">' + icon('task') + '<span>' + esc(a.g.text) + '<small>' + esc(short(a.m.school)) + ' · ' + esc(a.m.title) + '</small></span></a>'; })) +
+      g('Courses', r.mods.map(function (m) { return '<a href="' + SR.modHref(m) + '">' + icon('book') + '<span>' + esc(m.title) + (m.subtitle ? ': ' + esc(m.subtitle) : '') + '<small>' + esc(short(m.school)) + ' · ' + esc(ymLabel(m.month)) + '</small></span></a>'; })) +
+      g('Modules', r.weeks.map(function (x) { return '<a href="' + SR.weekHref(x.c, x.w.n) + '">' + icon('calendar') + '<span>' + esc(x.w.title || 'Week ' + x.w.n) + '<small>' + esc(short(x.c.school)) + ' · ' + esc(x.c.title) + ' · Week ' + x.w.n + '</small></span></a>'; })) +
+      g('Assignments', r.tasks.map(function (a) { return '<a href="' + SR.goalHref(a.m, a.g) + '">' + icon('task') + '<span>' + esc(a.g.title || a.g.text) + '<small>' + esc(short(a.m.school)) + ' · ' + esc(a.m.title) + '</small></span></a>'; })) +
+      g('Harada actions', r.acts.map(function (a) { return '<a href="#/harada/' + a.id + '">' + icon('target') + '<span>' + esc(a.title) + '<small>' + esc(a.id) + '</small></span></a>'; })) +
+      g('Sovereignty Ledger', r.sov.map(function (e) { return '<a href="#/ledger/' + e.id + '">' + icon('ledger') + '<span>' + esc(e.title) + '<small>' + esc(SR.dateLabel(e.date)) + '</small></span></a>'; })) +
       g('Files', r.files.map(function (x) { return '<a href="#/drive/q/' + encodeURIComponent(x.f.name) + '">' + icon('file') + '<span>' + esc(x.f.name) + '<small>' + esc(x.where) + '</small></span></a>'; }));
     box.innerHTML = html || '<div class="sg-none">Nothing found for “' + esc(q) + '”.</div>';
     box.hidden = false;
@@ -424,7 +456,7 @@
   });
 
   /* ---------- routing ---------- */
-  var ALIAS = { plan: 'calendar', modules: 'library' };
+  var ALIAS = { plan: 'calendar', modules: 'library', courses: 'library' };
   function route() {
     var raw = (location.hash || '#/home').replace(/^#\/?/, ''), anchor = '';
     if (raw.indexOf('#') >= 0) { anchor = raw.slice(raw.indexOf('#') + 1); raw = raw.slice(0, raw.indexOf('#')); }
@@ -438,8 +470,13 @@
   var render = SR.render = function (keepScroll) {
     if (!SR.D) return;
     var r = route();
-    /* old links to a goal (#/module/id#g-goal) open the assignment */
-    if (r.v === 'module' && r.anchor && r.anchor.indexOf('g-') === 0) { history.replaceState(null, '', '#/module/' + r.args[0] + '/a/' + r.anchor.slice(2)); r = route(); }
+    /* old links: #/module/<id>… is now #/course/<id>…, and #/module/id#g-goal opens the assignment */
+    if (/^#\/?module\//.test(location.hash)) {
+      var rest = location.hash.replace(/^#\/?module\//, ''), anc = '';
+      if (rest.indexOf('#') >= 0) { anc = rest.slice(rest.indexOf('#') + 1); rest = rest.slice(0, rest.indexOf('#')); }
+      history.replaceState(null, '', '#/course/' + rest + (anc.indexOf('g-') === 0 ? '/a/' + anc.slice(2) : ''));
+      r = route();
+    }
     UI.crumbs = [];
     var y = window.scrollY, html;
     try { html = V[r.v].apply(null, r.args); } catch (err) { console.error(err); html = SR.empty('Something went wrong showing this page. ' + esc(err.message)); }
@@ -493,7 +530,7 @@
     el.className = 'entry';
     el.innerHTML = '<div class="cover"><h1 class="cover-t"><span>Shedonist</span><span>Resource</span></h1>' +
       '<img class="cover-art" src="img/lily.webp" alt="">' +
-      '<div class="cover-foot"><div><p class="sig">Personal Sovereignty</p><p class="cover-l">A private curriculum, December 2026 to April 2031. Seven schools, one module in each, every month.</p></div>' +
+      '<div class="cover-foot"><div><p class="sig">Personal Sovereignty</p><p class="cover-l">A private curriculum, December 2026 to April 2031. Seven schools, one course in each, every month.</p></div>' +
       '<button class="btn dark-btn big" id="indulge" type="button">Indulge <span class="heart">&lt;3</span></button></div></div>';
     document.body.appendChild(el);
     document.getElementById('indulge').addEventListener('click', function () {
@@ -538,7 +575,7 @@
     document.body.classList.toggle('side-mini', pref('side') === 'mini');
     app.innerHTML = '<div class="loading">Opening your curriculum…</div>';
     Store.load().then(function (data) {
-      if (!data.format || data.format.indexOf('/2') < 0) { app.innerHTML = '<div class="loading">Your data is updating. Reload in a minute.</div>'; return; }
+      if (!data.format || !/\/(2|3)$/.test(data.format)) { app.innerHTML = '<div class="loading">Your data was saved by a newer version of this site. Reload the page to update.</div>'; return; }
       SR.D = migrate(data);
       try { UI.month = sessionStorage.getItem('sr.month') || null; } catch (e) {}
       if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');

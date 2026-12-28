@@ -5,7 +5,8 @@
  * - This public site holds no personal content. It only reads/writes that file using a key
  *   (a GitHub "fine-grained token") that you paste in once per device. The key stays on the device.
  * - Every change is also kept on this device first, so nothing is lost if you're offline.
- * - If two devices change things at once, the changes are merged item by item (newest wins).
+ * - If two devices change things at once, the changes are merged piece by piece (newest wins),
+ *   down to single assignments, so different edits on different devices both survive.
  */
 (function () {
   'use strict';
@@ -29,42 +30,10 @@
     return new TextDecoder().decode(bytes);
   }
 
-  /* ---------- merging two copies (for two devices) ---------- */
-  function byKey(list, key) { var m = {}; (list || []).forEach(function (x) { m[x[key]] = x; }); return m; }
-  function mergeList(a, b, key) {
-    var ma = byKey(a, key), mb = byKey(b, key), out = [], seen = {};
-    (a || []).concat(b || []).forEach(function (x) {
-      var k = x[key]; if (seen[k]) return; seen[k] = 1;
-      var xa = ma[k], xb = mb[k];
-      if (xa && xb) out.push((xb.t || 0) > (xa.t || 0) ? xb : xa);
-      else out.push(xa || xb);
-    });
-    return out;
-  }
-  function merge(remote, local) {
-    if (!remote) return local; if (!local) return remote;
-    var newer = (local.updated || '') > (remote.updated || '') ? local : remote;
-    var removed = {};
-    (remote.removed || []).concat(local.removed || []).forEach(function (id) { removed[id] = 1; });
-    var out = JSON.parse(JSON.stringify(newer));
-    out.modules = mergeList(remote.modules, local.modules, 'id');
-    out.milestones = mergeList(remote.milestones, local.milestones, 'id');
-    out.items = mergeList(remote.items, local.items, 'id');
-    out.needs = mergeList(remote.needs, local.needs, 'date').sort(function (x, y) { return x.date < y.date ? -1 : 1; });
-    out.ledger = mergeList(remote.ledger, local.ledger, 'id').filter(function (l) { return !removed[l.id]; })
-      .sort(function (x, y) { return x.when < y.when ? -1 : 1; });
-    out.drive = mergeList(remote.drive, local.drive, 'id').filter(function (x) { return !removed[x.id]; });
-    out.folders = mergeList(remote.folders, local.folders, 'id').filter(function (x) { return !removed[x.id]; });
-    out.removed = Object.keys(removed);
-    if (remote.studio || local.studio) {
-      var rs = remote.studio || {}, ls = local.studio || {};
-      out.studio = out.studio || {};
-      ['skincare', 'recipes', 'exercises', 'measurements'].forEach(function (k) {
-        out.studio[k] = mergeList(rs[k], ls[k], 'id').filter(function (x) { return !removed[x.id]; });
-      });
-    }
-    return out;
-  }
+  /* ---------- merging two copies (for two devices) ----------
+   * Lives in schema.js: courses, then weekly modules, then assignments are merged one by one,
+   * newest change wins for each, so nothing edited on another device is silently dropped. */
+  function merge(remote, local) { return window.SRSchema.merge(remote, local); }
 
   /* ---------- GitHub calls ---------- */
   function headers(cfg, extra) {
@@ -117,6 +86,9 @@
     forget: function () { localStorage.removeItem(CFG_KEY); localStorage.removeItem(CACHE_KEY); S.data = null; S.sha = null; },
 
     onStatus: function (fn) { S.listeners.push(fn); },
+    /* the app is told when the data object is swapped for a merged copy, so it keeps editing the live one */
+    onReplace: null,
+    replaced: function () { if (S.onReplace) try { S.onReplace(S.data); } catch (e) {} },
     setStatus: function (st, text) { S.status = st; S.statusText = text || ''; S.listeners.forEach(function (fn) { try { fn(st, text); } catch (e) {} }); },
 
     cache: function () { return readJSON(CACHE_KEY); },
@@ -175,7 +147,7 @@
         }).catch(function (e) {
           if ((e.status === 409 || e.status === 422) && retry) {
             // Another device saved first: merge both versions, then try again.
-            return fetchRemote(cfg).then(function (res) { S.sha = res.sha; S.data = merge(res.data, S.data); S.writeCache(true); return attempt(false); });
+            return fetchRemote(cfg).then(function (res) { S.sha = res.sha; S.data = merge(res.data, S.data); S.writeCache(true); S.replaced(); return attempt(false); });
           }
           throw e;
         });

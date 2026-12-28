@@ -2,7 +2,7 @@
 
 *Personal Sovereignty.*
 
-A private, self-directed curriculum site: seven schools, sixteen modules, a month-by-month plan to April 2031, and a Sims-style panel (Wants, Fears, Aspiration points, Rewards and daily Needs).
+A private, self-directed curriculum site: seven schools, one course per school each month (each split into four weekly modules), a Harada-method goal chart, a private evidence ledger, capacity modes, and a Sims-style panel (Wants, Fears, Aspiration points, Rewards and daily Needs).
 
 Plain HTML, CSS and JavaScript. No build step, no server, no accounts other than GitHub.
 
@@ -13,6 +13,7 @@ This repository is **public** and contains **no personal content**. The curricul
 - Every save is a commit in the private repo, so the full history is kept.
 - Changes are saved on the device first, then synced (works offline; merges changes from two devices).
 - **Settings & Backup** downloads a copy of `data.json` at any time.
+- Data format 3 (`js/schema.js`): courses → four weekly modules → assignments. Older data is upgraded in the browser without losing anything, and merges between devices work down to single assignments.
 
 ## Run locally
 
@@ -24,6 +25,4 @@ then open http://localhost:8000.
 
 ## Credits
 
-Fonts (SIL Open Font License, see `fonts/`): Jost, Fira Mono, Mrs Saint Delafield, Cormorant Garamond.
-Photos: [Unsplash](https://unsplash.com) (Unsplash License), loaded from Unsplash.
-Design inspired by the Canva "Creative Portfolio Website in Opulence Era Style" template.
+Fonts (SIL Open Font License, see `fonts/`): Old Standard TT, Jost, Courier Prime, Monsieur La Doulaise.

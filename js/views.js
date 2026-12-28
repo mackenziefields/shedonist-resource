@@ -1,5 +1,6 @@
-/* Shedonist Resource — pages: Dashboard, My Schools, a school, a module and its assignments,
- * Calendar, Module Library, My Sim and Settings. */
+/* Shedonist Resource — pages: Dashboard, My Schools, a school, a course (one month) and its assignments,
+ * Calendar, Course Library, My Sim and Settings. Weekly modules, the Harada Protocol, the Sovereignty
+ * Ledger and capacity modes are in v5.js. */
 (function () {
   'use strict';
   var SR = window.SR, V = SR.V, A = SR.acts, UI = SR.UI, esc = SR.esc, icon = SR.icon;
@@ -9,25 +10,30 @@
   function render(k) { SR.render(k); }
 
   /* ============ shared module helpers ============ */
-  function evidenceLabel(g) { return g.kind === 'demo' ? 'Write it up and upload proof' : g.evidence === 'write' ? 'Write it down' : g.evidence === 'upload' ? 'Upload proof' : 'Write or upload'; }
-  /* the completion rules are unchanged from before */
+  function evidenceLabel(g) {
+    if (g.form) return g.evidence === 'both' ? 'Answer the required questions and upload proof' : 'Answer the required questions';
+    return g.kind === 'demo' ? 'Write it up and upload proof' : g.evidence === 'write' ? 'Write it down' : g.evidence === 'upload' ? 'Upload proof' : 'Write or upload';
+  }
+  SR.evidenceLabel = evidenceLabel;
+  /* the completion rules: unchanged for goals; assignments with a form need every required answer */
   function canComplete(g) {
     var hasText = (g.response || '').trim().length >= 10, hasFile = g.files.length > 0;
+    if (g.form) { var ok = SR.formComplete ? SR.formComplete(g) : true; return g.evidence === 'both' ? ok && hasFile : ok; }
     if (g.kind === 'demo') return hasText && hasFile;
     return g.evidence === 'write' ? hasText : g.evidence === 'upload' ? hasFile : (hasText || hasFile);
   }
   SR.canComplete = canComplete;
   function earned(m) { return m.goals.reduce(function (a, g) { return a + (g.done ? g.points : 0); }, 0); }
   function worth(m) { return m.goals.reduce(function (a, g) { return a + g.points; }, 0); }
-  function overdue(a) { return !a.g.done && a.due < SR.today(); }
-  function dueText(a) { return (a.g.done ? 'Done ' + SR.dateLabel(a.g.doneOn) : (overdue(a) ? 'Overdue · ' : 'Due ') + SR.dateLabel(a.due)); }
+  function overdue(a) { return SR.lateness(a.m, a.g) === 'late'; }
+  function dueText(a) { var l = SR.lateness(a.m, a.g); return a.g.done ? 'Done ' + SR.dateLabel(a.g.doneOn) : l === 'catchup' ? 'Catch up when ready' : (l === 'late' ? 'Was due ' : 'Due ') + SR.dateLabel(a.due); }
   function studioFor(code) { return SR.STUDIO.filter(function (x) { return x.school === code; }); }
   function aRow(a, o) {
     o = o || {};
-    var st = a.g.done ? 'done' : overdue(a) ? 'late' : 'open';
-    return '<a class="arow st-' + st + (a.g.kind === 'demo' ? ' demo' : '') + '" href="' + SR.goalHref(a.m, a.g) + '">' +
+    var st = SR.lateness(a.m, a.g);
+    return '<a class="arow st-' + st + (a.g.kind === 'demo' ? ' demo' : '') + (a.g.title ? ' titled' : '') + '" href="' + SR.goalHref(a.m, a.g) + '">' +
       '<span class="adot">' + icon(a.g.done ? 'check' : 'circle') + '</span>' +
-      '<span class="at"><b>' + esc(SR.goalLabel(a.m, a.g)) + (o.module ? ' · ' + esc(a.m.title) : '') + '</b><span>' + esc(a.g.text) + '</span></span>' +
+      '<span class="at"><b>' + esc(SR.goalLabel(a.m, a.g)) + (o.module ? ' · ' + esc(a.m.title) : '') + '</b><span>' + esc(a.g.title ? (a.g.purpose || a.g.instructions || '') : a.g.text) + '</span></span>' +
       (o.school ? '<span class="acode">' + esc(short(a.m.school)) + '</span>' : '') +
       '<span class="adue">' + esc(dueText(a)) + '</span><span class="apts">+' + a.g.points + '</span></a>';
   }
@@ -36,7 +42,7 @@
     o = o || {}; var st = SR.modStatus(m);
     return '<a class="mrow2 st-' + st.key + '" href="' + SR.modHref(m) + '">' + (o.cover ? '<span class="mr-c">' + SR.cover(m, 'module', m.num) + '</span>' : '') +
       '<span class="mr-m">' + esc(ymLabel(m.month)) + (m.mini ? '<em>mini</em>' : '') + '</span>' +
-      '<span class="mr-t"><b>' + esc(m.title) + '</b>' + (o.aim ? '<span>' + esc(m.aim) + '</span>' : '') + '</span>' +
+      '<span class="mr-t"><b>' + esc(m.title) + (m.subtitle ? ' · ' + esc(m.subtitle) : '') + '</b>' + (o.aim ? '<span>' + esc(m.aim) + '</span>' : '') + '</span>' +
       (o.school ? '<span class="mr-s">' + esc(short(m.school)) + '</span>' : '') +
       '<span class="mr-p">' + SR.dots(m) + '</span>' + SR.pill(st) + '</a>';
   }
@@ -44,23 +50,24 @@
     o = o || {}; var st = SR.modStatus(m);
     return '<a class="mcard2 st-' + st.key + '" href="' + SR.modHref(m) + '"><div class="mc-c">' + SR.cover(m, 'module', m.num) +
       '<span class="mc-chip">' + esc(o.school ? short(m.school) : ymLabel(m.month)) + '</span></div>' +
-      '<div class="mc-b"><div class="mc-k">' + esc(o.school ? school(m.school).name : 'Module ' + m.num + (m.mini ? ' · mini' : '')) + '</div><h3>' + esc(m.title) + '</h3>' +
+      '<div class="mc-b"><div class="mc-k">' + esc(o.school ? school(m.school).name : 'Course ' + m.num + (m.mini ? ' · mini' : '')) + '</div><h3>' + esc(m.title) + '</h3>' + (m.subtitle ? '<p class="small muted">' + esc(m.subtitle) + '</p>' : '') +
       '<div class="mc-f">' + SR.dots(m) + SR.pill(st) + '</div></div></a>';
   }
 
   /* ============ DASHBOARD ============ */
-  var WIDGETS = { month: 'This month', upcoming: 'Upcoming assignments', points: 'Aspiration points', needs: 'Daily needs', wants: 'Today’s wants' };
-  var ORDER = ['upcoming', 'points', 'needs', 'wants'];
-  function dash() { var d = D().prefs.dash; d.hidden = d.hidden || []; d.collapsed = d.collapsed || []; d.order = (d.order || ORDER).filter(function (k) { return ORDER.indexOf(k) >= 0; }); ORDER.forEach(function (k) { if (d.order.indexOf(k) < 0) d.order.push(k); }); return d; }
+  var WIDGETS = SR.WIDGETS = { month: 'This month', today: 'Today’s capacity', upcoming: 'Upcoming assignments', harada: 'Harada priorities', ledger: 'Sovereignty Ledger', points: 'Aspiration points', needs: 'Daily needs', wants: 'Today’s wants' };
+  var ORDER = ['today', 'upcoming', 'harada', 'ledger', 'points', 'needs', 'wants'];
+  function dash() { var d = D().prefs.dash; d.hidden = d.hidden || []; d.collapsed = d.collapsed || []; d.order = (d.order || ORDER).filter(function (k) { return ORDER.indexOf(k) >= 0; }); ORDER.forEach(function (k, i) { if (d.order.indexOf(k) < 0) d.order.splice(Math.min(i, d.order.length), 0, k); }); return d; }
 
   function schoolCard(s, ym) {
     var cur = modAt(s.code, ym), done = SR.schoolDone(s.code), n = modsOf(s.code).length || 53;
     return '<article class="sch"><a class="sc-cover" href="' + SR.schoolHref(s.code) + '" aria-label="' + esc(s.name) + '">' + SR.cover(s, 'school') + '</a>' +
-      '<div class="sc-b"><div class="sc-k"><span>' + esc(s.code) + '</span><span title="Modules complete">' + done + '/' + n + '</span></div>' +
+      '<div class="sc-b"><div class="sc-k"><span>' + esc(s.code) + '</span><span title="Courses complete">' + done + '/' + n + '</span></div>' +
       '<h3><a href="' + SR.schoolHref(s.code) + '">' + esc(s.name) + '</a></h3>' +
       '<p class="sc-d">' + esc(SR.firstSentence(s.about)) + '</p>' +
-      (cur ? '<a class="sc-m" href="' + SR.modHref(cur) + '"><span>Module ' + cur.num + ' · ' + esc(SR.monthName(cur.month)) + (cur.mini ? ' · mini' : '') + '</span><b>' + esc(cur.title) + '</b></a>' +
-        bar(SR.modPct(cur)) + '<div class="sc-f"><span>' + goalsDone(cur) + ' of ' + cur.goals.length + ' done</span><a class="resume" href="' + SR.modHref(cur, 'assignments') + '">' + (goalsDone(cur) ? 'Resume' : 'Start') + ' ' + icon('right') + '</a></div>' : '<p class="sc-d muted">No module this month.</p>') +
+      (cur ? '<a class="sc-m" href="' + SR.modHref(cur) + '"><span>Course ' + cur.num + ' · ' + esc(SR.monthName(cur.month)) + (cur.mini ? ' · mini' : '') + '</span><b>' + esc(cur.title) + '</b>' + (cur.subtitle ? '<em>' + esc(cur.subtitle) + '</em>' : '') + '</a>' +
+        (function () { var wn = SR.weekNow(cur.month), w = cur.weeks[wn - 1]; return '<a class="sc-w" href="' + SR.weekHref(cur, wn) + '"><span>Module ' + wn + '</span>' + esc(w.title || SR.weekLabel(cur.month, wn)) + '</a>'; })() +
+        bar(SR.modPct(cur)) + '<div class="sc-f"><span>' + goalsDone(cur) + ' of ' + cur.goals.length + ' done</span><a class="resume" href="' + SR.weekHref(cur, SR.weekNow(cur.month)) + '">' + (goalsDone(cur) ? 'Resume' : 'Start') + ' ' + icon('right') + '</a></div>' : '<p class="sc-d muted">No course this month.</p>') +
       '</div></article>';
   }
   SR.schoolCard = schoolCard;
@@ -70,7 +77,7 @@
     mods.forEach(function (m) { all += m.goals.length; done += goalsDone(m); });
     return '<div class="wm-top"><b>' + done + '</b><span>of ' + all + ' assignments</span></div>' + bar(all ? 100 * done / all : 0) +
       '<div class="wm-list">' + mods.map(function (m) { return '<a href="' + SR.modHref(m) + '" title="' + esc(m.title) + '"><span>' + esc(short(m.school)) + '</span>' + bar(SR.modPct(m), 'thin') + '<em>' + goalsDone(m) + '/' + m.goals.length + '</em></a>'; }).join('') + '</div>' +
-      '<div class="wm-f">' + SR.monthPoints(ym) + ' points earned · ' + mods.filter(complete).length + ' of ' + mods.length + ' modules complete</div>';
+      '<div class="wm-f">' + SR.monthPoints(ym) + ' points earned · ' + mods.filter(complete).length + ' of ' + mods.length + ' courses complete</div>';
   }
   function wUpcoming() {
     var list = SR.upcoming();
@@ -94,12 +101,14 @@
   V.home = function () {
     var ym = SR.selYM(), info = SR.monthInfo(ym), d = dash();
     SR.crumbs([['Dashboard']]);
-    var h = SR.head({ kicker: esc(ymLong(ym)) + (info.mini ? ' · mini modules' : '') + (ym !== SR.curYM() ? ' · <a href="#" data-act="thismonth">back to this month</a>' : ''),
+    var h = SR.head({ kicker: esc(ymLong(ym)) + (info.mini ? ' · mini courses' : '') + (ym !== SR.curYM() ? ' · <a href="#" data-act="thismonth">back to this month</a>' : ''),
       title: 'My Schools', actions: '<button class="btn ghost sm" data-act="customize">' + icon('settings') + '<span>Customize</span></button>' });
     if (UI.customize) h += customizePanel();
     h += '<div class="schools-grid">' + D().schools.map(function (s) { return schoolCard(s, ym); }).join('') +
       (d.hidden.indexOf('month') < 0 ? widget('month', wMonth(ym), { right: '<a class="w-link" href="#/calendar">Calendar</a>' }) : '') + '</div>';
     var fns = { upcoming: wUpcoming, points: wPoints, needs: wNeeds, wants: wWants };
+    Object.keys(SR.extraWidgets || {}).forEach(function (k) { fns[k] = SR.extraWidgets[k]; });
+    if (SR.dashTop) h = h.replace('<div class="schools-grid">', SR.dashTop() + '<div class="schools-grid">');
     var ws = d.order.filter(function (k) { return d.hidden.indexOf(k) < 0; });
     if (ws.length) h += '<div class="widgets">' + ws.map(function (k) { return widget(k, fns[k]()); }).join('') + '</div>';
     return h;
@@ -187,7 +196,7 @@
   V.schools = function () {
     var ym = SR.selYM(), view = SR.pref('view.schools') || 'grid';
     SR.crumbs([['My Schools']]);
-    var h = SR.head({ kicker: 'Seven courses · 53 months each · Dec 2026 to Apr 2031', title: 'My Schools', actions: SR.viewToggle('schools', view) });
+    var h = SR.head({ kicker: 'Seven schools · one course a month, four weekly modules each · Dec 2026 to Apr 2031', title: 'My Schools', actions: SR.viewToggle('schools', view) });
     if (view === 'grid') return h + '<div class="schools-grid">' + D().schools.map(function (s) { return schoolCard(s, ym); }).join('') + '</div>';
     return h + '<div class="table slist">' + '<div class="tr th"><span></span><span>School</span><span>' + esc(ymLabel(ym)) + '</span><span>This month</span><span>Overall</span><span></span></div>' +
       D().schools.map(function (s) {
@@ -201,20 +210,20 @@
   /* ============ A SCHOOL ============ */
   V.school = function (code, tab) {
     var s = school(code); if (!s.arcs.length && !modsOf(code).length) return SR.empty('School not found.');
-    tab = tab || 'home';
+    tab = tab === 'modules' ? 'courses' : (tab || 'home');
     var mods = modsOf(code), done = SR.schoolDone(code), studio = studioFor(code);
     var allA = mods.reduce(function (a, m) { return a + m.goals.length; }, 0), doneA = mods.reduce(function (a, m) { return a + goalsDone(m); }, 0);
     var files = SR.allFiles().filter(function (x) { return x.school === code && x.kind !== 'media'; });
-    var T = { home: 'Home', modules: 'Modules', syllabus: 'Syllabus', assignments: 'Assignments', pace: 'Pace', files: 'Files', studio: 'Studio' };
+    var T = { home: 'Home', courses: 'Courses', syllabus: 'Syllabus', assignments: 'Assignments', pace: 'Pace', files: 'Files', studio: 'Studio' };
     SR.crumbs([['My Schools', '#/schools'], [s.name, SR.schoolHref(code)]].concat(tab !== 'home' ? [[T[tab] || tab]] : []));
     var h = SR.head({ cover: '<button class="coverbtn" data-act="cover" data-kind="school" data-id="' + esc(code) + '" title="Change cover">' + SR.cover(s, 'school') + '<span>' + icon('image2') + '</span></button>',
-      kicker: esc(s.code) + ' · ' + mods.length + ' monthly modules', title: esc(s.name),
-      sub: '<div class="hprog">' + bar(100 * done / (mods.length || 53)) + '<span>' + done + ' of ' + mods.length + ' modules complete · ' + doneA + ' of ' + allA + ' assignments</span></div>' });
-    var items = [['home', 'Home', SR.schoolHref(code)], ['modules', 'Modules', SR.schoolHref(code, 'modules'), mods.length], ['syllabus', 'Syllabus', SR.schoolHref(code, 'syllabus')],
+      kicker: esc(s.code) + ' · ' + mods.length + ' monthly courses · four weekly modules each', title: esc(s.name),
+      sub: '<div class="hprog">' + bar(100 * done / (mods.length || 53)) + '<span>' + done + ' of ' + mods.length + ' courses complete · ' + doneA + ' of ' + allA + ' assignments</span></div>' });
+    var items = [['home', 'Home', SR.schoolHref(code)], ['courses', 'Courses', SR.schoolHref(code, 'courses'), mods.length], ['syllabus', 'Syllabus', SR.schoolHref(code, 'syllabus')],
       ['assignments', 'Assignments', SR.schoolHref(code, 'assignments'), SR.upcoming(code).length || ''], ['pace', 'Pace', SR.schoolHref(code, 'pace')], ['files', 'Files', SR.schoolHref(code, 'files'), files.length || '']];
     if (studio.length) items.push(['studio', 'Studio', SR.schoolHref(code, 'studio')]);
     h += SR.tabs(items, tab);
-    var fn = { home: schoolHome, modules: schoolModules, syllabus: schoolSyllabus, assignments: schoolAssignments, pace: schoolPace, files: schoolFiles, studio: schoolStudio }[tab] || schoolHome;
+    var fn = { home: schoolHome, courses: schoolModules, syllabus: schoolSyllabus, assignments: schoolAssignments, pace: schoolPace, files: schoolFiles, studio: schoolStudio }[tab] || schoolHome;
     return h + '<div class="tabbody">' + fn(s, mods, files) + '</div>';
   };
 
@@ -227,16 +236,18 @@
         '<div class="row gap"><button class="btn sm" data-act="saveschool" data-id="' + esc(s.code) + '">Save</button><button class="btn sm ghost" data-act="canceledit">Cancel</button></div>'
       : '<p class="lead">' + esc(s.about) + '</p>';
     var left = SR.panel('About this course', about, { actions: UI.edit === 'school:' + s.code ? '' : '<button class="iconbtn" data-act="editschool" data-id="' + esc(s.code) + '" title="Edit">' + icon('edit') + '</button>' });
-    if (cur) left += SR.panel('Current module', '<div class="curmod"><a class="cm-c" href="' + SR.modHref(cur) + '">' + SR.cover(cur, 'module', cur.num) + '</a><div class="cm-b">' +
-      '<div class="kicker">Module ' + cur.num + ' · ' + esc(ymLong(cur.month)) + ' · ' + esc(cur.arc) + '</div><h3><a href="' + SR.modHref(cur) + '">' + esc(cur.title) + '</a></h3><p>' + esc(cur.aim) + '</p>' +
-      bar(SR.modPct(cur)) + '<div class="cm-f"><span>' + goalsDone(cur) + ' of ' + cur.goals.length + ' assignments · ' + earned(cur) + ' of ' + worth(cur) + ' points</span><a class="btn sm" href="' + SR.modHref(cur, 'assignments') + '">' + (goalsDone(cur) ? 'Resume' : 'Start') + '</a></div></div></div>');
+    if (cur) left += SR.panel('Current course', '<div class="curmod"><a class="cm-c" href="' + SR.modHref(cur) + '">' + SR.cover(cur, 'module', cur.num) + '</a><div class="cm-b">' +
+      '<div class="kicker">Course ' + cur.num + ' · ' + esc(ymLong(cur.month)) + ' · ' + esc(cur.arc) + '</div><h3><a href="' + SR.modHref(cur) + '">' + esc(cur.title) + '</a>' + (cur.subtitle ? ' <span class="subt">' + esc(cur.subtitle) + '</span>' : '') + '</h3><p>' + esc(cur.aim) + '</p>' +
+      bar(SR.modPct(cur)) + '<div class="cm-f"><span>' + goalsDone(cur) + ' of ' + cur.goals.length + ' assignments · ' + earned(cur) + ' of ' + worth(cur) + ' points</span><a class="btn sm" href="' + SR.weekHref(cur, SR.weekNow(cur.month)) + '">' + (goalsDone(cur) ? 'Resume' : 'Start') + ' Module ' + SR.weekNow(cur.month) + '</a></div></div></div>' +
+      (SR.weekStrip ? SR.weekStrip(cur) : ''));
     left += SR.panel('Upcoming assignments', up.length ? '<div class="alist">' + up.slice(0, 8).map(function (a) { return aRow(a, { module: true }); }).join('') + '</div>' : SR.empty('Nothing due by the end of ' + esc(ymLong(ym)) + '.'),
       { actions: '<a class="textlink" href="' + SR.schoolHref(s.code, 'assignments') + '">All assignments</a>' });
-    var right = SR.panel('Progress', '<div class="stat"><b>' + SR.schoolDone(s.code) + '</b><span>of ' + mods.length + ' modules complete</span></div>' + bar(100 * SR.schoolDone(s.code) / mods.length) +
+    var right = SR.panel('Progress', '<div class="stat"><b>' + SR.schoolDone(s.code) + '</b><span>of ' + mods.length + ' courses complete</span></div>' + bar(100 * SR.schoolDone(s.code) / mods.length) +
       '<div class="stat sm"><b>' + arcDone + '/' + arcMods.length + '</b><span>in the current arc, ' + esc(arc) + '</span></div><div class="stat sm"><b>' + pts + '</b><span>Aspiration points earned here</span></div>');
     right += SR.panel('Arcs', '<ol class="arcs">' + s.arcs.map(function (a) {
       var on = a.name === arc; return '<li class="' + (on ? 'on' : '') + '"><b>' + esc(a.name) + '</b><span>' + esc(ymLabel(a.start)) + (a.start !== a.end ? ' – ' + esc(ymLabel(a.end)) : '') + '</span></li>';
-    }).join('') + '</ol>', { actions: '<a class="textlink" href="' + SR.schoolHref(s.code, 'modules') + '">Modules</a>' });
+    }).join('') + '</ol>', { actions: '<a class="textlink" href="' + SR.schoolHref(s.code, 'courses') + '">Courses</a>' });
+    if (SR.schoolHarada) right += SR.schoolHarada(s.code);
     var st = studioFor(s.code);
     if (st.length) right += SR.panel('Studio', st.map(function (x) { return '<a class="linkrow" href="#/studio/' + x.key + '">' + icon('studio') + '<span>' + esc(x.name) + '</span>' + icon('right') + '</a>'; }).join(''));
     return '<div class="cols"><div class="col-main">' + left + '</div><div class="col-side">' + right + '</div></div>';
@@ -271,15 +282,17 @@
     var st = studioFor(s.code);
     var h = '<article class="doc"><div class="doc-a"><button class="btn sm ghost" data-act="print">' + icon('print') + '<span>Print</span></button></div>' +
       '<div class="kicker">' + esc(s.code) + ' · Syllabus</div><h2 class="doc-t">' + esc(s.name) + '</h2><p class="lead">' + esc(s.about) + '</p>' +
-      '<h3>How this course works</h3><ul class="plain"><li>One module a month, December 2026 to April 2031: ' + mods.length + ' in all, ' + mods.filter(function (m) { return m.mini; }).length + ' of them lighter mini modules.</li>' +
-      '<li>Each module has four goals that build in effort, then a Demonstrate that pulls the month together.</li>' +
-      '<li>Goals earn 10, 20, 35 and 50 Aspiration points and the Demonstrate earns 230 (mini months: half). Points are spent on Rewards in My Sim.</li>' +
-      '<li>The pace is a plan, not a rule. Open any module, past or future, whenever you like.</li>' + (st.length ? '<li>Studio tools for this school: ' + st.map(function (x) { return esc(x.name); }).join(', ') + '.</li>' : '') + '</ul>' +
+      '<h3>How this school works</h3><ul class="plain"><li>One course a month, December 2026 to April 2031: ' + mods.length + ' in all, ' + mods.filter(function (m) { return m.mini; }).length + ' of them lighter mini courses.</li>' +
+      '<li>Each course has exactly four weekly modules: Week 1 is days 1–7, Week 2 days 8–14, Week 3 days 15–21 and Week 4 day 22 to the end of the month.</li>' +
+      '<li>The first course is Harm Reduction: an honest audit, then naming what causes harm, small stabilizing steps, and an evaluation against your own baseline.</li>' +
+      '<li>Assignments earn Aspiration points to spend on Rewards in My Sim. Some advance actions in the Harada Protocol, and substantive work can be recorded in the Sovereignty Ledger.</li>' +
+      '<li>The pace is a plan, not a rule. Maintenance, Standard and Expansion modes let the plan bend to your capacity, and moving work to next week never erases progress.</li>' + (st.length ? '<li>Studio tools for this school: ' + st.map(function (x) { return esc(x.name); }).join(', ') + '.</li>' : '') + '</ul>' +
       '<h3>Course schedule</h3>';
     s.arcs.forEach(function (a) {
       var list = mods.filter(function (m) { return m.arc === a.name; });
       h += '<section class="doc-arc"><h4>' + esc(a.name) + ' <span>' + esc(ymLabel(a.start)) + (a.start !== a.end ? ' – ' + esc(ymLabel(a.end)) : '') + '</span></h4>' + (a.summary ? '<p>' + esc(a.summary) + '</p>' : '') +
-        '<table class="doc-tbl"><tbody>' + list.map(function (m) { return '<tr><td>' + esc(ymLabel(m.month)) + '</td><td><a href="' + SR.modHref(m) + '">' + esc(m.title) + '</a>' + (m.mini ? ' <em>mini</em>' : '') + '<br><span>' + esc(m.aim) + '</span></td></tr>'; }).join('') + '</tbody></table></section>';
+        '<table class="doc-tbl"><tbody>' + list.map(function (m) { return '<tr><td>' + esc(ymLabel(m.month)) + '</td><td><a href="' + SR.modHref(m) + '">' + esc(m.title) + (m.subtitle ? ': ' + esc(m.subtitle) : '') + '</a>' + (m.mini ? ' <em>mini</em>' : '') + '<br><span>' + esc(m.aim) + '</span>' +
+          (m.weeks.some(function (w) { return w.title; }) ? '<ol class="doc-weeks">' + m.weeks.map(function (w) { return '<li><a href="' + SR.weekHref(m, w.n) + '">' + esc(w.title || 'Week ' + w.n) + '</a></li>'; }).join('') + '</ol>' : '') + '</td></tr>'; }).join('') + '</tbody></table></section>';
     });
     return h + '</article>';
   }
@@ -308,7 +321,7 @@
   A.sayear = function (b) { UI.saYear = b.getAttribute('data-v'); render(true); };
 
   function schoolPace(s, mods) {
-    var h = '<p class="muted small intro">The whole plan, December 2026 to April 2031. Click ' + icon('edit') + ' to rename a month or change its aim. A month’s weekly pace is on its module page.</p>';
+    var h = '<p class="muted small intro">The whole plan, December 2026 to April 2031. Click ' + icon('edit') + ' to rename a course or change its aim. Each course’s four weekly modules are on its page.</p>';
     var years = []; mods.forEach(function (m) { var y = m.month.slice(0, 4); if (years.indexOf(y) < 0) years.push(y); });
     years.forEach(function (y) {
       var inY = mods.filter(function (m) { return m.month.slice(0, 4) === y; }), key = 'pace:' + s.code + ':' + y;
@@ -319,7 +332,7 @@
       inY.forEach(function (m) {
         if (m.arc !== lastArc) { var a = s.arcs.filter(function (x) { return x.name === m.arc; })[0] || {}; h += '<div class="pace-arc"><b>' + esc(m.arc) + '</b>' + (a.summary ? '<span>' + esc(a.summary) + '</span>' : '') + '</div>'; lastArc = m.arc; }
         if (UI.edit === 'pace:' + m.id) {
-          h += '<div class="prow editing"><span class="pm">' + esc(ymLabel(m.month)) + '</span><div class="pe"><input class="input" id="ed-title" value="' + esc(m.title) + '" aria-label="Module title">' +
+          h += '<div class="prow editing"><span class="pm">' + esc(ymLabel(m.month)) + '</span><div class="pe"><input class="input" id="ed-title" value="' + esc(m.title) + '" aria-label="Course title">' +
             '<textarea class="input" id="ed-aim" rows="2" aria-label="Aim">' + esc(m.aim) + '</textarea><div class="row gap"><button class="btn sm" data-act="savepace" data-id="' + m.id + '">Save</button><button class="btn sm ghost" data-act="canceledit">Cancel</button></div></div></div>';
         } else {
           var st = SR.modStatus(m);
@@ -339,45 +352,46 @@
 
   function schoolFiles(s, mods, files) {
     var view = SR.pref('view.files') || 'grid';
-    var h = '<div class="toolbar"><p class="muted small">Everything from this school’s modules (personal files and assignment evidence), plus files kept at school level. Readings &amp; Media live in <a href="#/drive/resources">Resources</a>.</p>' +
+    var h = '<div class="toolbar"><p class="muted small">Everything from this school’s courses (personal files and assignment evidence), plus files kept at school level. Readings &amp; Media live in <a href="#/drive/resources">Resources</a>.</p>' +
       '<div class="row gap">' + SR.viewToggle('files', view) + '<a class="btn sm ghost" href="#/drive/s/' + encodeURIComponent(s.code) + '">' + icon('drive') + '<span>Open in My Drive</span></a></div></div>';
     h += SR.dropzone('drive:s:' + s.code, 'Drop files here to keep them at school level, or');
     files = files.slice().sort(function (a, b) { return (b.f.added || '') < (a.f.added || '') ? -1 : 1; });
-    return h + (files.length ? SR.fileView(files, { view: view, where: true }) : SR.empty('No files yet. Files you add to a module, or attach to an assignment, gather here.'));
+    return h + (files.length ? SR.fileView(files, { view: view, where: true }) : SR.empty('No files yet. Files you add to a course, or attach to an assignment, gather here.'));
   }
   function schoolStudio(s) {
     return '<div class="mgrid">' + studioFor(s.code).map(function (x, i) { return studioCard(x, i); }).join('') + '</div>' +
-      '<p class="muted small" style="margin-top:16px">Studio tools stay available after their modules end. They’re yours to keep using.</p>';
+      '<p class="muted small" style="margin-top:16px">Studio tools stay available after their courses end. They’re yours to keep using.</p>';
   }
   function studioCard(x, i) {
     return '<a class="mcard2" href="#/studio/' + x.key + '"><div class="mc-c">' + SR.art(x.art, i + 2) + '<span class="mc-chip">' + esc(short(x.school)) + '</span></div><div class="mc-b"><div class="mc-k">Studio</div><h3>' + esc(x.name) + '</h3><p class="small muted">' + esc(x.cap) + '</p></div></a>';
   }
   SR.studioCard = studioCard;
 
-  /* ============ A MODULE ============ */
-  V.module = function (id, tab, gid) {
-    var m = mod(id); if (!m) return SR.empty('Module not found.');
+  /* ============ A COURSE (one month, four weekly modules) ============ */
+  V.course = function (id, tab, gid) {
+    var m = mod(id); if (!m) return SR.empty('Course not found.');
     var s = school(m.school), mods = modsOf(m.school), idx = mods.indexOf(m), prev = mods[idx - 1], next = mods[idx + 1], studio = studioFor(m.school);
-    if (tab === 'a' && gid) return assignmentView(m, gid);
+    if (tab === 'a' && gid) return SR.assignmentView ? SR.assignmentView(m, gid) : assignmentView(m, gid);
+    if (tab === 'w' && gid) return SR.weekView(m, +gid);
     tab = tab || 'overview';
-    var T = { overview: 'Overview', readings: 'Readings & Media', assignments: 'Assignments', files: 'Files', notes: 'Notes', studio: 'Studio' };
+    var T = { overview: 'Overview', modules: 'Modules', readings: 'Readings & Media', assignments: 'Assignments', files: 'Files', notes: 'Notes', studio: 'Studio' };
     SR.crumbs([['My Schools', '#/schools'], [s.name, SR.schoolHref(s.code)], [m.title, SR.modHref(m)]].concat(tab !== 'overview' ? [[T[tab] || tab]] : []));
     var editing = UI.edit === 'mod:' + m.id;
     var h = modHead(m, s, prev, next, editing);
     var evCount = m.goals.reduce(function (a, g) { return a + g.files.length; }, 0);
-    var items = [['overview', 'Overview', SR.modHref(m)], ['readings', 'Readings & Media', SR.modHref(m, 'readings'), m.readings.length + m.links.length + m.media.length || ''],
+    var items = [['overview', 'Overview', SR.modHref(m)], ['modules', 'Modules', SR.modHref(m, 'modules'), 4], ['readings', 'Readings & Media', SR.modHref(m, 'readings'), m.readings.length + m.links.length + m.media.length || ''],
       ['assignments', 'Assignments', SR.modHref(m, 'assignments'), m.goals.length ? goalsDone(m) + '/' + m.goals.length : ''], ['files', 'Files', SR.modHref(m, 'files'), m.files.length + evCount + m.media.length || ''],
       ['notes', 'Notes', SR.modHref(m, 'notes')]];
     if (studio.length) items.push(['studio', 'Studio', SR.modHref(m, 'studio')]);
     h += SR.tabs(items, tab);
-    var fn = { overview: modOverview, readings: modReadings, assignments: modAssignments, files: modFiles, notes: modNotes, studio: modStudio }[tab] || modOverview;
+    var fn = { overview: modOverview, modules: function (m) { return SR.courseWeeks(m); }, readings: modReadings, assignments: modAssignments, files: modFiles, notes: modNotes, studio: modStudio }[tab] || modOverview;
     return h + '<div class="tabbody">' + fn(m, s, editing) + '</div>';
   };
   function modHead(m, s, prev, next, editing) {
     return SR.head({ cover: '<button class="coverbtn" data-act="cover" data-kind="module" data-id="' + m.id + '" title="Change cover">' + SR.cover(m, 'module', m.num) + '<span>' + icon('image2') + '</span></button>',
-      kicker: '<a href="' + SR.schoolHref(s.code) + '">' + esc(s.name) + '</a> · ' + esc(s.code) + ' · Module ' + m.num + ' of ' + SR.modsOf(s.code).length + ' · ' + esc(ymLong(m.month)) + (m.mini ? ' · mini' : ''),
-      title: esc(m.title),
-      sub: '<div class="hprog">' + bar(SR.modPct(m)) + '<span>' + (m.goals.length ? goalsDone(m) + ' of ' + m.goals.length + ' assignments · ' + earned(m) + ' of ' + worth(m) + ' points' : 'Outline module: full goals arrive with the next wave') + '</span>' + SR.pill(SR.modStatus(m)) + '</div>',
+      kicker: '<a href="' + SR.schoolHref(s.code) + '">' + esc(s.name) + '</a> · ' + esc(s.code) + ' · Course ' + m.num + ' of ' + SR.modsOf(s.code).length + ' · ' + esc(ymLong(m.month)) + (m.mini ? ' · mini' : ''),
+      title: esc(m.title) + (m.subtitle ? ' <span class="subt">' + esc(m.subtitle) + '</span>' : ''),
+      sub: (m.milestone && SR.milestoneBanner ? SR.milestoneBanner(m) : '') + '<div class="hprog">' + bar(SR.modPct(m)) + '<span>' + (m.goals.length ? goalsDone(m) + ' of ' + m.goals.length + ' assignments · ' + earned(m) + ' of ' + worth(m) + ' points' : 'Outline course: four weekly modules ready for your own plan') + '</span>' + SR.pill(SR.modStatus(m)) + '</div>',
       actions: '<div class="pager">' + (prev ? '<a class="btn sm ghost" href="' + SR.modHref(prev) + '" title="' + esc(prev.title) + '">' + icon('left') + '<span>' + esc(SR.MONTHS[+prev.month.slice(5) - 1]) + '</span></a>' : '') +
         (next ? '<a class="btn sm ghost" href="' + SR.modHref(next) + '" title="' + esc(next.title) + '"><span>' + esc(SR.MONTHS[+next.month.slice(5) - 1]) + '</span>' + icon('right') + '</a>' : '') + '</div>' +
         '<button class="btn sm ' + (editing ? '' : 'ghost') + '" data-act="editmod" data-id="' + m.id + '">' + icon('edit') + '<span>' + (editing ? 'Editing' : 'Edit') + '</span></button>' });
@@ -388,24 +402,23 @@
   function modOverview(m, s, editing) {
     var main;
     if (editing) {
-      main = SR.panel('Edit module', '<div class="form">' +
+      main = SR.panel('Edit course', '<div class="form">' +
         '<label class="flabel" for="em-title">Title</label><input class="input" id="em-title" value="' + esc(m.title) + '">' +
         '<label class="flabel" for="em-aim">Purpose (one line)</label><input class="input" id="em-aim" value="' + esc(m.aim) + '">' +
         '<label class="flabel" for="em-overview">Overview</label><textarea class="input" id="em-overview" rows="4">' + esc(m.overview || '') + '</textarea>' +
         '<label class="flabel" for="em-obj">Learning objectives <span class="muted">(one per line)</span></label><textarea class="input" id="em-obj" rows="4">' + esc(m.objectives.join('\n')) + '</textarea>' +
         '<label class="flabel" for="em-ideas">Key concepts <span class="muted">(one per line)</span></label><textarea class="input" id="em-ideas" rows="4">' + esc(m.ideas.join('\n')) + '</textarea>' +
-        '<label class="flabel" for="em-pace">Weekly pace <span class="muted">(one per line, e.g. “Week 1: …”)</span></label><textarea class="input" id="em-pace" rows="5">' + esc(m.pace.join('\n')) + '</textarea>' +
+        m.weeks.map(function (w) { return '<label class="flabel" for="em-w' + w.n + '">Module ' + w.n + ' title <span class="muted">(' + esc(SR.weekLabel(m.month, w.n)) + ')</span></label><input class="input" id="em-w' + w.n + '" value="' + esc(w.title || '') + '">'; }).join('') +
         '<label class="flabel" for="em-refl">Reflection prompt</label><textarea class="input" id="em-refl" rows="2">' + esc(m.reflection || '') + '</textarea>' +
         '<p class="muted small">Assignment wording can be edited on each assignment while Edit is on. Readings are added on the Readings &amp; Media tab.</p>' +
         '<div class="row gap"><button class="btn" data-act="savemod" data-id="' + m.id + '">Save changes</button><button class="btn ghost" data-act="canceledit">Cancel</button></div></div>');
     } else {
-      main = SR.panel('Purpose', '<p class="lead">' + esc(m.aim) + '</p>' + (m.overview ? '<p>' + esc(m.overview) + '</p>' : '<div class="note">This module’s full syllabus, goals and Demonstrate arrive with a later wave. You can already plan its pace, add readings, upload files and keep notes.</div>'));
+      main = SR.panel('Purpose', '<p class="lead">' + esc(m.aim) + '</p>' + (m.overview ? '<p>' + esc(m.overview) + '</p>' : '<div class="note">This course is an outline for now. You can already name its four weekly modules (turn on Edit), add readings, upload files and keep notes. Harada-linked assignments placed in this month appear in its modules.</div>'));
       main += SR.panel('Learning objectives', listBlock(m.objectives, 'No objectives yet. Turn on Edit to add them.'));
       main += SR.panel('Key concepts', listBlock(m.ideas, 'No key concepts yet.'));
       if (m.reflection) main += SR.panel('Reflection', '<p class="reflect">' + esc(m.reflection) + '</p>');
     }
-    var side = SR.panel('Weekly pace', m.pace.length ? '<ol class="pace">' + m.pace.map(function (l) { var i = l.indexOf(':'); return '<li><b>' + esc(i > 0 ? l.slice(0, i) : '·') + '</b><span>' + esc(i > 0 ? l.slice(i + 1).trim() : l) + '</span></li>'; }).join('') + '</ol>' : '<p class="muted small">No pace yet. Turn on Edit to plan the month week by week.</p>');
-    if (m.goals.length) side += SR.panel('Assignments', '<div class="alist compact">' + m.goals.map(function (g) { return aRow({ m: m, g: g, due: SR.dueOf(m, g) }); }).join('') + '</div>');
+    var side = SR.panel('Weekly modules', SR.weekList(m), { actions: '<a class="textlink" href="' + SR.modHref(m, 'modules') + '">Open</a>' });
     side += SR.panel('Also in ' + esc(SR.monthName(m.month)), '<div class="mini-list">' + monthMods(m.month).filter(function (x) { return x.id !== m.id; }).map(function (x) {
       return '<a href="' + SR.modHref(x) + '"><b>' + esc(short(x.school)) + '</b><span>' + esc(x.title) + '</span>' + SR.dots(x) + '</a>'; }).join('') + '</div>');
     return '<div class="cols"><div class="col-main">' + main + '</div><div class="col-side">' + side + '</div></div>';
@@ -415,8 +428,10 @@
     var m = mod(id), t = document.getElementById('em-title').value.trim();
     if (t) m.title = t;
     m.aim = document.getElementById('em-aim').value.trim(); m.overview = document.getElementById('em-overview').value.trim();
-    m.objectives = lines('em-obj'); m.ideas = lines('em-ideas'); m.pace = lines('em-pace'); m.reflection = document.getElementById('em-refl').value.trim();
-    m.t = Date.now(); UI.edit = null; save('Edited module: ' + m.title); render(true); toast('Module saved');
+    m.objectives = lines('em-obj'); m.ideas = lines('em-ideas'); m.reflection = document.getElementById('em-refl').value.trim();
+    m.weeks.forEach(function (w) { var el = document.getElementById('em-w' + w.n); if (el && el.value.trim() !== (w.title || '')) { w.title = el.value.trim(); w.t = Date.now(); } });
+    m.pace = m.weeks.map(function (w) { return 'Week ' + w.n + ': ' + (w.title || ''); });
+    m.t = Date.now(); UI.edit = null; save('Edited course: ' + m.title); render(true); toast('Course saved');
   };
 
   function readRow(m, key, inner, del) {
@@ -451,11 +466,11 @@
   A.dellink = function (b, id) { var m = mod(id); m.links.splice(+b.getAttribute('data-i'), 1); m.t = Date.now(); save('Removed link'); render(true); };
 
   function modAssignments(m) {
-    if (!m.goals.length) return SR.empty('This is an outline module. Its four goals and Demonstrate arrive with a later wave.');
-    var goals = m.goals.filter(function (g) { return g.kind === 'goal'; }), demo = m.goals.filter(function (g) { return g.kind === 'demo'; });
-    return SR.panel('Goals', '<div class="alist big">' + goals.map(function (g) { return aRow({ m: m, g: g, due: SR.dueOf(m, g) }); }).join('') + '</div>', { actions: '<span class="muted small">Four steps that build in effort</span>' }) +
-      (demo.length ? SR.panel('Demonstrate', '<div class="alist big">' + demo.map(function (g) { return aRow({ m: m, g: g, due: SR.dueOf(m, g) }); }).join('') + '</div>', { cls: 'demo-panel', actions: '<span class="muted small">Pulls the month together</span>' }) : '') +
-      '<p class="muted small">Open an assignment to see its instructions, write your response, attach evidence and mark it complete. ' + (m.mini ? 'Mini month: points are halved.' : 'Goals earn 10, 20, 35 and 50 points; the Demonstrate earns 230.') + '</p>';
+    if (!m.goals.length) return SR.empty('No assignments in this course yet. It is an outline: add your own plan in its modules’ notes.');
+    return m.weeks.map(function (w) {
+      return SR.panel('Module ' + w.n + (w.title ? ' · ' + esc(w.title) : ''), w.assignments.length ? '<div class="alist big">' + w.assignments.map(function (g) { return aRow({ m: m, g: g, due: SR.dueOf(m, g) }); }).join('') + '</div>' : '<p class="muted small">No assignments this week.</p>',
+        { actions: '<a class="textlink" href="' + SR.weekHref(m, w.n) + '">' + esc(SR.weekLabel(m.month, w.n)) + '</a>' });
+    }).join('') + '<p class="muted small">Open an assignment to see its instructions, do the work, attach evidence and mark it complete.' + (m.mini ? ' Mini month: lighter by design.' : '') + '</p>';
   }
 
   function assignmentView(m, gid) {
@@ -495,7 +510,7 @@
   document.addEventListener('input', function (e) {
     var gr = e.target.closest && e.target.closest('[data-goal-resp]'); if (!gr) return;
     var x = SR.findGoal(gr.getAttribute('data-goal-resp')); if (!x) return;
-    x.goal.response = gr.value;
+    x.goal.response = gr.value; if (x.week) x.week.t = Date.now();
     var ok = canComplete(x.goal), btn = document.querySelector('[data-act="goal"][data-id="' + x.goal.id + '"]'); if (btn) btn.disabled = !ok;
     var cn = document.getElementById('cannote'); if (cn) cn.textContent = ok ? 'Ready to complete.' : evidenceLabel(x.goal) + ' first.';
     var st = document.getElementById('respstate'); if (st) st.textContent = 'Saving…';
@@ -534,7 +549,7 @@
     var personal = m.files.map(function (f) { return SR.fileItem(f, 'files', m); });
     var evidence = []; m.goals.forEach(function (g) { g.files.forEach(function (f) { evidence.push(SR.fileItem(f, 'goal', m, g)); }); });
     var media = m.media.map(function (f) { return SR.fileItem(f, 'media', m); });
-    return '<div class="toolbar"><p class="muted small">Your notes, documents, sheets, plans and images for this module.</p><div class="row gap">' + SR.viewToggle('files', view) +
+    return '<div class="toolbar"><p class="muted small">Your notes, documents, sheets, plans and images for this course.</p><div class="row gap">' + SR.viewToggle('files', view) +
       '<a class="btn sm ghost" href="#/drive/m/' + m.id + '">' + icon('drive') + '<span>Open in My Drive</span></a></div></div>' +
       SR.panel('Personal files', SR.dropzone('files:' + m.id) + (personal.length ? SR.fileView(personal, { view: view }) : ''), { actions: '<span class="cnt">' + personal.length + '</span>' }) +
       SR.panel('Assignment evidence', evidence.length ? SR.fileView(evidence, { view: view, where: true }) : '<p class="muted small">Files you attach to an assignment appear here.</p>', { actions: '<span class="cnt">' + evidence.length + '</span>' }) +
@@ -542,7 +557,7 @@
   }
   var notesTimer;
   function modNotes(m) {
-    return '<div class="notebook"><div class="nb-h"><span class="muted small">Your notebook for this module. It saves as you type.</span><span class="muted small" id="notestate">' + (m.notes ? 'Saved' : '') + '</span></div>' +
+    return '<div class="notebook"><div class="nb-h"><span class="muted small">Your notebook for this course. It saves as you type.</span><span class="muted small" id="notestate">' + (m.notes ? 'Saved' : '') + '</span></div>' +
       '<textarea class="input nb" id="notes" data-notes="' + m.id + '" placeholder="Write anything: plans, thoughts, quotes, what worked…">' + esc(m.notes || '') + '</textarea></div>';
   }
   document.addEventListener('input', function (e) {
@@ -553,14 +568,14 @@
     notesTimer = setTimeout(function () { m.t = Date.now(); save('Notes: ' + m.title); var s2 = document.getElementById('notestate'); if (s2) s2.textContent = 'Saved'; }, 1200);
   });
   function modStudio(m) {
-    return '<p class="muted small" style="margin-bottom:14px">Tools for ' + esc(school(m.school).name) + '. They keep working after this module ends.</p><div class="mgrid">' + studioFor(m.school).map(function (x, i) { return studioCard(x, i); }).join('') + '</div>';
+    return '<p class="muted small" style="margin-bottom:14px">Tools for ' + esc(school(m.school).name) + '. They keep working after this course ends.</p><div class="mgrid">' + studioFor(m.school).map(function (x, i) { return studioCard(x, i); }).join('') + '</div>';
   }
 
   /* ---------- covers ---------- */
   A.cover = function (b) {
     var kind = b.getAttribute('data-kind'), id = b.getAttribute('data-id'), obj = kind === 'school' ? school(id) : mod(id);
     var cur = obj.cover || {};
-    var body = '<p class="muted small">Upload your own image, or pick one of the Femme Vitale cut-outs.' + (kind === 'module' ? ' Modules use their school’s cover unless you choose one here.' : ' This also becomes the cover of the school’s modules, unless a module has its own.') + '</p>' +
+    var body = '<p class="muted small">Upload your own image, or pick one of the Femme Vitale cut-outs.' + (kind === 'module' ? ' Courses use their school’s cover unless you choose one here.' : ' This also becomes the cover of the school’s courses, unless a course has its own.') + '</p>' +
       '<div class="cover-up">' + SR.dropzone('cover:' + kind + ':' + id, 'Drop an image here, or') + '</div>' +
       '<div class="cover-pick">' + Object.keys(SR.ART).map(function (k, i) { return '<button class="' + (cur.art === k ? 'on' : '') + '" data-act="setcover" data-kind="' + kind + '" data-id="' + esc(id) + '" data-art="' + k + '" title="' + k + '">' + SR.art(k, i) + '</button>'; }).join('') + '</div>';
     SR.modal('Cover for ' + esc(kind === 'school' ? obj.name : obj.title), body, { cls: 'wide', foot: (obj.cover ? '<button class="btn ghost sm" data-act="setcover" data-kind="' + kind + '" data-id="' + esc(id) + '" data-art="">Use the default</button>' : '') + '<button class="btn sm" data-act="closemodal">Done</button>' });
@@ -577,7 +592,8 @@
   V.calendar = function () {
     var ym = SR.selYM();
     SR.crumbs([['Calendar']]);
-    var h = SR.head({ kicker: 'December 2026 to April 2031 · seven modules a month', title: 'Calendar', actions: '<a class="btn sm ghost" href="#m-' + ym + '" data-act="jump" data-v="' + ym + '">' + icon('target') + '<span>Go to ' + esc(ymLabel(ym)) + '</span></a>' });
+    if (UI.calView === 'weeks' && SR.calendarWeeks) return SR.calendarWeeks(ym);
+    var h = SR.head({ kicker: 'December 2026 to April 2031 · seven courses a month', title: 'Calendar', actions: SR.calToggle('months') + '<a class="btn sm ghost" href="#m-' + ym + '" data-act="jump" data-v="' + ym + '">' + icon('target') + '<span>Go to ' + esc(ymLabel(ym)) + '</span></a>' });
     var cols = D().schools;
     h += '<div class="cal-wrap"><table class="cal"><thead><tr><th>Month</th>' + cols.map(function (s) { return '<th title="' + esc(s.name) + '"><a href="' + SR.schoolHref(s.code) + '">' + esc(short(s.code)) + '<span>' + esc(s.name) + '</span></a></th>'; }).join('') + '</tr></thead><tbody>';
     var lastY = '';
@@ -601,16 +617,16 @@
   /* ============ MODULE LIBRARY ============ */
   V.library = function () {
     var f = UI.lib, yr = UI.libYear || SR.selYM().slice(0, 4), stf = UI.libStatus || '', view = SR.pref('view.lib') || 'list';
-    SR.crumbs([['Module Library']]);
+    SR.crumbs([['Course Library']]);
     var years = []; D().months.forEach(function (x) { var y = x.month.slice(0, 4); if (years.indexOf(y) < 0) years.push(y); });
     var list = D().modules.filter(function (m) { return m.month.slice(0, 4) === yr && (f === 'all' || m.school === f) && (!stf || SR.modStatus(m).key === stf); })
       .sort(function (a, b) { return a.month === b.month ? (a.school < b.school ? -1 : 1) : (a.month < b.month ? -1 : 1); });
-    var h = SR.head({ kicker: D().modules.length + ' modules · seven a month', title: 'Module Library', actions: SR.viewToggle('lib', view) });
+    var h = SR.head({ kicker: D().modules.length + ' courses · seven a month · four weekly modules each', title: 'Course Library', actions: SR.viewToggle('lib', view) });
     h += '<div class="toolbar wrap"><div class="chips">' + ['all'].concat(D().schools.map(function (s) { return s.code; })).map(function (x) {
       return '<button class="chip ' + (x === f ? 'on' : '') + '" data-act="lib" data-f="' + x + '">' + (x === 'all' ? 'All schools' : esc(short(x))) + '</button>'; }).join('') + '</div>' +
       '<div class="row gap"><select class="input sm" data-lib="year" aria-label="Year">' + years.map(function (y) { return '<option' + (y === yr ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select>' +
       '<select class="input sm" data-lib="status" aria-label="Status"><option value="">Any status</option>' + [['now', 'This month'], ['progress', 'In progress'], ['done', 'Complete'], ['open', 'Not started'], ['later', 'Upcoming']].map(function (o) { return '<option value="' + o[0] + '"' + (stf === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>';
-    if (!list.length) return h + SR.empty('No modules match.');
+    if (!list.length) return h + SR.empty('No courses match.');
     if (view === 'grid') return h + '<div class="mgrid">' + list.map(function (m) { return modCard(m, { school: true }); }).join('') + '</div>';
     return h + '<div class="mlist">' + list.map(function (m) { return modRow(m, { school: true, cover: true }); }).join('') + '</div>';
   };
@@ -626,9 +642,9 @@
     SR.crumbs([['My Sim']]);
     var h = SR.head({ kicker: '<span class="plumbob"></span>' + esc(D().settings['Name'] || '') + ' · Personal Sovereignty', title: 'My Sim' });
     h += '<div class="simtop">' + SR.panel('Lifetime aspiration', '<h3 class="asp">' + esc(D().settings['Lifetime Aspiration'] || '') + '</h3><p class="muted">' + esc(D().settings['Lifetime Aspiration (details)'] || '') + '</p>' +
-      bar(100 * done / total) + '<div class="small muted barlabel">' + done + ' of ' + total + ' modules complete</div><div class="chips">' + D().schools.map(function (s) { return '<a class="chip" href="' + SR.schoolHref(s.code) + '">' + esc(short(s.code)) + ' · ' + SR.schoolDone(s.code) + '/53</a>'; }).join('') + '</div>', { cls: 'blush' }) +
+      bar(100 * done / total) + '<div class="small muted barlabel">' + done + ' of ' + total + ' courses complete</div><div class="chips">' + D().schools.map(function (s) { return '<a class="chip" href="' + SR.schoolHref(s.code) + '">' + esc(short(s.code)) + ' · ' + SR.schoolDone(s.code) + '/53</a>'; }).join('') + '</div>', { cls: 'blush' }) +
       SR.panel('Aspiration points', '<div class="wp big"><div class="wp-n">' + SR.balance() + '</div><div class="wp-l">points to spend on Rewards</div></div>' + SR.meterHtml() +
-        '<p class="small muted" style="margin-top:12px">Goals earn 10, 20, 35 and 50 points; each Demonstrate earns 230 (mini months: half). Fears drain the meter, not your points. Meter over the last 7 days: Red below 0 · Green · Gold from ' + m.gold + ' · Platinum from ' + m.plat + '.</p>') + '</div>';
+        '<p class="small muted" style="margin-top:12px">Completed assignments earn the points shown on them. Fears drain the meter, not your points. Meter over the last 7 days: Red below 0 · Green · Gold from ' + m.gold + ' · Platinum from ' + m.plat + '.</p>') + '</div>';
     h += '<div class="three">' + SR.panel('Wants', wfrList('Want')) + SR.panel('Fears', wfrList('Fear')) + SR.panel('Rewards', wfrList('Reward')) + '</div>';
     var recent = D().ledger.slice(-20).reverse(), lastNeeds = D().needs.slice(-10).reverse();
     h += '<div class="cols even">' + SR.panel('Daily needs', needsForm()) +
@@ -653,7 +669,7 @@
     h += '<div class="cols even">' + SR.panel('Where your data lives', '<p>Your curriculum and progress are saved in <b>data.json</b>, and your uploads in the <b>files</b> folder, in your private GitHub repo <b>' + esc(cfg.owner + '/' + cfg.repo) + '</b>. Every save is kept as a version. This public site stores no personal content.</p>' +
       '<p class="small">Sync: <b id="syncstate">' + esc(Store.statusText || 'Up to date') + '</b></p><div class="row gap wrap"><a class="btn sm ghost" target="_blank" rel="noopener" href="https://github.com/' + esc(cfg.owner) + '/' + esc(cfg.repo) + '">' + icon('open') + '<span>Open data on GitHub</span></a></div>') +
       SR.panel('Backup &amp; export', '<p class="small">Keep copies that work without this app.</p><div class="exports">' +
-        '<button class="linkrow" data-act="exportmd">' + icon('note') + '<span><b>Readable export</b><small>Every school, module, assignment, response and note as one text document (Markdown)</small></span>' + icon('download') + '</button>' +
+        '<button class="linkrow" data-act="exportmd">' + icon('note') + '<span><b>Readable export</b><small>Every school, course, weekly module, assignment, answer, note, Harada action and Ledger entry as one text document (Markdown)</small></span>' + icon('download') + '</button>' +
         '<button class="linkrow" data-act="download">' + icon('file') + '<span><b>Data backup</b><small>data.json, for restoring everything exactly</small></span>' + icon('download') + '</button>' +
         '<a class="linkrow" target="_blank" rel="noopener" href="https://github.com/' + esc(cfg.owner) + '/' + esc(cfg.repo) + '/archive/refs/heads/' + esc(cfg.branch || 'main') + '.zip">' + icon('drive') + '<span><b>Everything, with all files</b><small>A zip of your private repo from GitHub (you need to be signed in to GitHub)</small></span>' + icon('download') + '</a></div>') + '</div>';
     h += SR.panel('This device', '<p>This device is connected with your key, stored only in this browser. To disconnect it, forget it below. Your data stays safe on GitHub.</p><button class="btn sm ghost" data-act="forget">Forget this device</button>');
@@ -676,7 +692,13 @@
           if (m.ideas.length) { ln(); ln('**Key concepts**'); m.ideas.forEach(function (x) { ln('- ' + x); }); }
           if (m.pace.length) { ln(); ln('**Pace**'); m.pace.forEach(function (x) { ln('- ' + x); }); }
           if (m.readings.length || m.links.length) { ln(); ln('**Readings & links**'); m.readings.forEach(function (x) { ln('- ' + (m.readDone['r:' + x] ? '[x] ' : '[ ] ') + x); }); m.links.forEach(function (l) { ln('- ' + (m.readDone['l:' + l.url] ? '[x] ' : '[ ] ') + '[' + (l.title || l.url) + '](' + l.url + ')'); }); }
-          m.goals.forEach(function (g) { ln(); ln('**' + SR.goalLabel(m, g) + '** (+' + g.points + ', ' + (g.done ? 'done ' + g.doneOn : 'due ' + SR.dueOf(m, g)) + '): ' + g.text); if (g.response) { ln(); ln('> ' + g.response.replace(/\n/g, '\n> ')); } g.files.forEach(function (f) { ln('- File: ' + f.name + ' (' + f.path + ')'); }); });
+          m.weeks.forEach(function (w) {
+            if (!w.assignments.length && !w.title && !w.notes) return;
+            ln(); ln('#### Module ' + w.n + (w.title ? ': ' + w.title : '')); if (w.notes) { ln(); ln(w.notes); }
+            w.assignments.forEach(function (g) { ln(); ln('**' + SR.goalLabel(m, g) + '** (+' + (g.points || 0) + ', ' + (g.done ? 'done ' + g.doneOn : 'due ' + SR.dueOf(m, g)) + (g.harada && g.harada.length ? ', Harada ' + g.harada.join(', ') : '') + '): ' + (g.instructions || g.text || ''));
+              var at = SR.answersText ? SR.answersText(g) : ''; if (at) { ln(); ln(at); }
+              if (g.response) { ln(); ln('> ' + g.response.replace(/\n/g, '\n> ')); } g.files.forEach(function (f) { ln('- File: ' + f.name + ' (' + f.path + ')'); }); });
+          });
           if (m.files.length || m.media.length) { ln(); ln('**Files**'); m.media.concat(m.files).forEach(function (f) { ln('- ' + f.name + ' (' + f.path + ')'); }); }
           if (m.reflection) { ln(); ln('**Reflection:** ' + m.reflection); }
           if (m.notes) { ln(); ln('**My notes**'); ln(); ln(m.notes); }
@@ -685,6 +707,7 @@
       });
     });
     if (d.drive.length) { ln('# My Drive files'); d.drive.forEach(function (f) { ln('- ' + f.name + ' (' + f.path + ')'); }); ln(); }
+    if (SR.exportExtra) SR.exportExtra(ln);
     ln('# My Sim'); ln(); ln('Points to spend: ' + SR.balance()); ln(); ln('## Activity'); d.ledger.forEach(function (l) { ln('- ' + l.when + ' · ' + l.type + ' · ' + l.item + ' · ' + (l.points > 0 ? '+' : '') + l.points); });
     var blob = new Blob([L.join('\n')], { type: 'text/markdown' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'shedonist-resource-export-' + SR.today() + '.md'; document.body.appendChild(a); a.click(); a.remove();

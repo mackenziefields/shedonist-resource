@@ -1,8 +1,8 @@
 /* Shedonist Resource — My Drive: one browser for every file, without copies.
  *
- * Files stay where they were saved (a module's personal files, its Readings & Media, an
- * assignment's evidence, or the Drive itself). My Drive shows them through folders:
- *   My Drive › School › Module › Readings & Media / Personal files / Assignment evidence
+ * Files stay where they were saved (a course's personal files, its Readings & Media, an
+ * assignment's evidence, a Sovereignty Ledger entry, or the Drive itself). My Drive shows them through folders:
+ *   My Drive › School › Course › Readings & Media / Personal files / Assignment evidence
  * plus your own folders. Moving a file only changes where it is listed, never copies it. */
 (function () {
   'use strict';
@@ -14,6 +14,11 @@
   /* ---------- the index of every file ---------- */
   var fileItem = SR.fileItem = function (f, kind, m, g) {
     var x = { f: f, kind: kind, m: m || null, g: g || null };
+    if (kind === 'sov') {
+      x.e = m; x.m = null; x.list = m.files; x.school = m.school || '';
+      x.where = 'Sovereignty Ledger · ' + m.title; x.href = '#/ledger/' + m.id;
+      return x;
+    }
     if (kind === 'drive') {
       x.list = D().drive; x.school = f.school || '';
       var fo = f.folder ? SR.folderById(f.folder) : null;
@@ -36,10 +41,11 @@
       m.goals.forEach(function (g) { g.files.forEach(function (f) { out.push(fileItem(f, 'goal', m, g)); }); });
     });
     (D().drive || []).forEach(function (f) { out.push(fileItem(f, 'drive')); });
+    (D().sovereignty || []).forEach(function (e) { (e.files || []).forEach(function (f) { out.push(fileItem(f, 'sov', e)); }); });
     return out;
   };
   function byPath(p) { return allFiles().filter(function (x) { return x.f.path === p; })[0]; }
-  function touch(x) { if (x.m) x.m.t = Date.now(); if (x.g) x.g.t = Date.now(); x.f.t = Date.now(); }
+  function touch(x) { if (x.m) x.m.t = Date.now(); if (x.g) x.g.t = Date.now(); if (x.e) x.e.t = Date.now(); x.f.t = Date.now(); }
 
   /* ---------- showing files ---------- */
   function thumb(x) {
@@ -71,7 +77,7 @@
     if (t === 'm') return { t: 'm', id: a[1], sec: a[2] || '' };
     if (t === 'f') return { t: 'f', id: a[1] };
     if (t === 'q') return { t: 'q', q: a.slice(1).join('/') };
-    if (t === 'resources' || t === 'evidence' || t === 'recent') return { t: t };
+    if (t === 'resources' || t === 'evidence' || t === 'recent' || t === 'ledger') return { t: t };
     return { t: 'root' };
   }
   function folderKids(parent) { return (D().folders || []).filter(function (f) { return f.parent === parent; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }); }
@@ -99,6 +105,7 @@
     }
     if (L.t === 'resources') p.push(['Resources', '']);
     if (L.t === 'evidence') p.push(['Assignment evidence', '']);
+    if (L.t === 'ledger') p.push(['Ledger evidence', '']);
     if (L.t === 'recent') p.push(['Recent', '']);
     if (L.t === 'q') p.push(['Search', '']);
     return p;
@@ -125,7 +132,7 @@
       });
       files = all.filter(function (x) { return x.kind === 'drive' && x.f.school === L.code && !x.f.folder; });
     } else if (L.t === 'm') {
-      var m = mod(L.id); if (!m) return SR.empty('Module not found.');
+      var m = mod(L.id); if (!m) return SR.empty('Course not found.');
       if (!L.sec) {
         var ev = 0; m.goals.forEach(function (g) { ev += g.files.length; });
         folders.push(folderTile({ href: '#/drive/m/' + m.id + '/media', name: 'Readings & Media', meta: nFiles(m.media.filter(function (f) { return !f.folder; }).length), icon: 'book', cls: 'sys' }));
@@ -140,6 +147,7 @@
       custom(L.id); files = inFolder(L.id);
     } else if (L.t === 'resources') files = all.filter(function (x) { return x.kind === 'media'; });
     else if (L.t === 'evidence') files = all.filter(function (x) { return x.kind === 'goal'; });
+    else if (L.t === 'ledger') files = all.filter(function (x) { return x.kind === 'sov'; });
     else if (L.t === 'recent') files = all.slice().sort(function (a, b) { return (b.f.added || '') < (a.f.added || '') ? -1 : 1; }).slice(0, 60);
     else if (L.t === 'q') {
       var q = (L.q || '').toLowerCase();
@@ -148,7 +156,7 @@
         return !q || hay.indexOf(q) >= 0;
       });
     }
-    var where = L.t === 'resources' || L.t === 'evidence' || L.t === 'recent' || L.t === 'q';
+    var where = L.t === 'resources' || L.t === 'evidence' || L.t === 'recent' || L.t === 'q' || L.t === 'ledger';
     var h = '';
     if (folders.length && !UI.dtype) h += '<div class="folders">' + folders.join('') + '</div>';
     if (L.t === 's') h += '<div class="small muted dnote"><label class="ck inline"><input type="checkbox" data-dall' + (UI.dAll ? ' checked' : '') + '><span></span></label> Show every month, including ones without files</div>';
@@ -167,10 +175,11 @@
     var nav = function (href, ic, label, on, n) { return '<a class="' + (on ? 'on' : '') + '" href="' + href + '">' + icon(ic) + '<span>' + label + '</span>' + (n != null ? '<em>' + n + '</em>' : '') + '</a>'; };
     var curSchool = L.t === 's' ? L.code : L.t === 'm' && mod(L.id) ? mod(L.id).school : '';
     h += '<div class="drive"><aside class="dnav">' + nav('#/drive', 'drive', 'My Drive', L.t === 'root') + nav('#/drive/resources', 'book', 'Resources', L.t === 'resources', all.filter(function (x) { return x.kind === 'media'; }).length) +
-      nav('#/drive/evidence', 'task', 'Assignment evidence', L.t === 'evidence', all.filter(function (x) { return x.kind === 'goal'; }).length) + nav('#/drive/recent', 'clock', 'Recent', L.t === 'recent') +
+      nav('#/drive/evidence', 'task', 'Assignment evidence', L.t === 'evidence', all.filter(function (x) { return x.kind === 'goal'; }).length) +
+      nav('#/drive/ledger', 'ledger', 'Ledger evidence', L.t === 'ledger', all.filter(function (x) { return x.kind === 'sov'; }).length) + nav('#/drive/recent', 'clock', 'Recent', L.t === 'recent') +
       '<div class="dnav-h">Schools</div>' + D().schools.map(function (s) { return nav('#/drive/s/' + encodeURIComponent(s.code), 'folder', esc(s.name), curSchool === s.code, all.filter(function (x) { return x.school === s.code; }).length || ''); }).join('') +
       (folderKids('root').length ? '<div class="dnav-h">My folders</div>' + folderKids('root').map(function (f) { return nav('#/drive/f/' + f.id, 'folder', esc(f.name), L.t === 'f' && L.id === f.id); }).join('') : '') + '</aside>';
-    h += '<div class="dmain"><div class="dtools"><label class="sbox wide">' + icon('search') + '<input id="dsearch" type="search" placeholder="Search by file name, school, module or type" value="' + esc(L.t === 'q' ? L.q : '') + '" aria-label="Search files"></label>' +
+    h += '<div class="dmain"><div class="dtools"><label class="sbox wide">' + icon('search') + '<input id="dsearch" type="search" placeholder="Search by file name, school, course or type" value="' + esc(L.t === 'q' ? L.q : '') + '" aria-label="Search files"></label>' +
       '<select class="input sm" data-dtype aria-label="File type"><option value="">All types</option>' + Object.keys(SR.KIND_LABEL).map(function (k) { return '<option value="' + k + '"' + (UI.dtype === k ? ' selected' : '') + '>' + SR.KIND_LABEL[k] + 's</option>'; }).join('') + '</select>' +
       SR.viewToggle('drive', view) + '</div>' +
       '<div class="dbody' + (ctx ? ' droppable' : '') + '"' + (ctx ? ' data-drop="' + esc(ctx) + '"' : '') + ' id="drivebody">' + body(L) + (ctx ? '<div class="drophint">' + icon('upload') + 'Drop to upload here</div>' : '') + '</div></div></div>';
@@ -233,8 +242,8 @@
     var menu = document.createElement('div'); menu.className = 'menu'; menu.id = 'fmenu';
     var it = function (act, ic, label, extra) { return '<button data-act="' + act + '" data-path="' + esc(x.f.path) + '"' + (extra || '') + '>' + icon(ic) + '<span>' + label + '</span></button>'; };
     menu.innerHTML = it('preview', 'image', 'Preview') + it('fdownload', 'download', 'Download') + it('frename', 'edit', 'Rename') +
-      (x.kind !== 'goal' ? it('fmove', 'move', 'Move to…') : '') +
-      (x.m ? '<a href="' + (x.kind === 'goal' ? SR.goalHref(x.m, x.g) : SR.modHref(x.m, x.kind === 'media' ? 'readings' : 'files')) + '">' + icon(x.kind === 'goal' ? 'task' : 'book') + '<span>Go to ' + (x.kind === 'goal' ? 'assignment' : 'module') + '</span></a>' : '') +
+      (x.kind !== 'goal' && x.kind !== 'sov' ? it('fmove', 'move', 'Move to…') : '') +
+      (x.m ? '<a href="' + (x.kind === 'goal' ? SR.goalHref(x.m, x.g) : SR.modHref(x.m, x.kind === 'media' ? 'readings' : 'files')) + '">' + icon(x.kind === 'goal' ? 'task' : 'book') + '<span>Go to ' + (x.kind === 'goal' ? 'assignment' : 'course') + '</span></a>' : (x.e ? '<a href="' + x.href + '">' + icon('ledger') + '<span>Go to Ledger entry</span></a>' : '')) +
       '<hr>' + (locked ? '<span class="menu-note">Reopen the assignment to remove its evidence</span>' : it('fdelete', 'trash', 'Delete', ' class="danger"'));
     document.body.appendChild(menu);
     var r = b.getBoundingClientRect(), mw = 210;
@@ -264,7 +273,7 @@
     var m0 = x.m || SR.modAt(x.school || D().schools[0].code, SR.selYM()) || D().modules[0];
     var body = '<p class="muted small">Moving changes where “' + esc(x.f.name) + '” is listed. Nothing is copied.</p>' +
       '<label class="flabel" for="mv-dest">Move to</label><select class="input" id="mv-dest">' +
-      '<option value="mod">A module…</option><optgroup label="My Drive"><option value="root">My Drive (top level)</option>' + D().schools.map(function (s) { return '<option value="s:' + esc(s.code) + '">' + esc(s.name) + ' (school level)</option>'; }).join('') + '</optgroup>' +
+      '<option value="mod">A course…</option><optgroup label="My Drive"><option value="root">My Drive (top level)</option>' + D().schools.map(function (s) { return '<option value="s:' + esc(s.code) + '">' + esc(s.name) + ' (school level)</option>'; }).join('') + '</optgroup>' +
       ((D().folders || []).length ? '<optgroup label="My folders">' + D().folders.map(function (f) { return '<option value="f:' + f.id + '">' + esc(folderLabel(f)) + '</option>'; }).join('') + '</optgroup>' : '') + '</select>' +
       '<div class="mv-mod" id="mv-mod"><div class="row gap wrap"><select class="input" id="mv-school">' + D().schools.map(function (s) { return '<option value="' + esc(s.code) + '"' + (s.code === m0.school ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>' +
       '<select class="input" id="mv-month">' + D().months.map(function (mi) { return '<option value="' + mi.month + '"' + (mi.month === m0.month ? ' selected' : '') + '>' + esc(SR.ymLong(mi.month)) + '</option>'; }).join('') + '</select>' +
@@ -276,7 +285,7 @@
     var x = byPath(b.getAttribute('data-path')); if (!x) return;
     var dest = document.getElementById('mv-dest').value, f = x.f, target, label;
     if (dest === 'mod') {
-      var m = SR.modAt(document.getElementById('mv-school').value, document.getElementById('mv-month').value); if (!m) return toast('No module that month');
+      var m = SR.modAt(document.getElementById('mv-school').value, document.getElementById('mv-month').value); if (!m) return toast('No course that month');
       var sec = document.getElementById('mv-sec').value; target = m[sec]; delete f.folder; delete f.school; m.t = Date.now(); label = m.title;
     } else if (dest === 'root') { target = D().drive; delete f.folder; delete f.school; label = 'My Drive'; }
     else if (dest.indexOf('s:') === 0) { target = D().drive; delete f.folder; f.school = dest.slice(2); label = school(f.school).name; }
